@@ -19,7 +19,13 @@ It asks for your password once (sudo) and:
 - installs the app to `/Applications/iron-link.app`;
 - registers the daemon as a launchd **LaunchDaemon**: it runs as root (a TUN
   needs it), starts at boot and is restarted if it exits. The control socket
-  is handed to the user who ran `install.sh`, so the app needs no privileges.
+  is handed to the user who ran `install.sh`, so the app needs no privileges;
+- makes sure `~/Library/Application Support/iron-link` belongs to that user
+  (mode `0700`) before the daemon starts, then waits until that user can
+  actually connect to the daemon's socket.
+
+Run it as yourself — `./install.sh` and `sudo ./install.sh` both install for
+the user who started it; running it from a root shell is refused.
 
 When it prints `done`, the Terminal window can be closed — the daemon keeps
 running in the background. Launch iron-link from `/Applications` (or
@@ -50,6 +56,11 @@ page before installing.
 Unpack the new bundle and run its `./install.sh` again; it replaces the
 daemon, the app and the launchd unit. Config is kept.
 
+Earlier installers could leave the config dir owned by root, which locks the
+app out of the socket. Running the current `install.sh` repairs this — it
+resets the owner and mode of the dir itself (not its contents) and keeps the
+config.
+
 ## Uninstall
 
 ```sh
@@ -61,6 +72,12 @@ Removes the daemon, its launchd unit and the app. Config is kept; delete
 
 ## Troubleshooting
 
+- `install.sh` fails with an error: it tells whether the daemon did not start
+  or started but its socket is not reachable for your user, and prints the
+  launchd state, the owner and mode of the config dir and socket, and the end
+  of `daemon.log`.
+- The app cannot connect although the daemon is running (the config dir or
+  socket belongs to root): run `./install.sh` from the current bundle again.
 - The app says the daemon is not running: check
   `launchctl print system/org.iron-link.daemon` and
   `~/Library/Application Support/iron-link/daemon.log`; running
