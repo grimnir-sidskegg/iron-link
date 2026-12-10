@@ -1,0 +1,10 @@
+{
+  "status": "log_chunk",
+  "log_chunk": {
+    "name": "daemon-20261210T101500Z.log",
+    "offset": 1048576,
+    "next_offset": 1048707,
+    "eof": true,
+    "data": "2026-12-10T10:15:00.123Z INFO  daemon   activate: profile \"Home\" node \"node-a\"\n2026-12-10T10:15:01.004Z WARN  xray     dial failed\n"
+  }
+}

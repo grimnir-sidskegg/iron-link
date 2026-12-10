@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -106,24 +107,63 @@ func freePort(t *testing.T) int {
 // TestRunLogsStartAndStop pins the lines run() writes to its log sink: the
 // version prefix and "listening at <addr>" on startup, and the stop line on
 // a graceful exit. The context is cancelled up front, so run() listens, logs,
-// and shuts down with no timing dependence.
+// and shuts down with no timing dependence. The stored log level is "error":
+// both lifecycle lines are forced past the gate.
 func TestRunLogsStartAndStop(t *testing.T) {
-	t.Setenv("IRON_LINK_CONFIG_DIR", t.TempDir())
+	cfgDir := t.TempDir()
+	t.Setenv("IRON_LINK_CONFIG_DIR", cfgDir)
+	settings := store.DefaultSettings()
+	settings.LogLevel = "error"
+	if err := store.OpenAt(cfgDir).SaveSettings(settings); err != nil {
+		t.Fatal(err)
+	}
 	addr := filepath.Join(sockDir(t), "s.sock")
 	if runtime.GOOS == "windows" {
 		addr = fmt.Sprintf(`\\.\pipe\iron-link-test-%d`, os.Getpid())
 	}
 	t.Setenv("IRON_LINK_SOCKET", addr)
+	t.Setenv(logDirEnv, t.TempDir())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	var log bytes.Buffer
+	// Locked: the restore goroutine run() spawns may still log after run
+	// returns.
+	var log syncBuffer
 	if err := run(ctx, &log); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{versionString() + " listening at " + addr + " (", "iron-link-daemon stopping ("} {
+	for _, want := range []string{versionString() + " starting (", "listening at " + addr + " (config dir ", "iron-link-daemon stopping ("} {
 		if !strings.Contains(log.String(), want) {
 			t.Errorf("log %q lacks %q", log.String(), want)
 		}
+	}
+}
+
+// TestRunFailedListenNamesBuild pins that a start which fails at listen still
+// records the build line: it is written before anything that can fail.
+func TestRunFailedListenNamesBuild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("socket path test")
+	}
+	t.Setenv("IRON_LINK_CONFIG_DIR", t.TempDir())
+	notDir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notDir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addr := filepath.Join(notDir, "s.sock")
+	t.Setenv("IRON_LINK_SOCKET", addr)
+	t.Setenv(logDirEnv, t.TempDir())
+	var log syncBuffer
+	if err := run(context.Background(), &log); err == nil {
+		t.Fatal("run listened under a regular file")
+	}
+	out := log.String()
+	for _, want := range []string{versionString() + " starting (", "build tags ", "listen at " + addr} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log %q lacks %q", out, want)
+		}
+	}
+	if strings.Contains(out, "listening at") {
+		t.Errorf("log %q claims a listener", out)
 	}
 }
 
@@ -469,4 +509,22 @@ func TestManagerActivateUnknownNamesError(t *testing.T) {
 	if got := m.Handle(api.Request{Command: api.CmdActivate, Node: &node}); got.Status != api.StatusError {
 		t.Errorf("activate unknown node should error: %+v", got)
 	}
+}
+
+// syncBuffer is a bytes.Buffer safe for concurrent Write / String.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

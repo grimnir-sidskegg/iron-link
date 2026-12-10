@@ -161,6 +161,11 @@ var sharedRequests = map[string]Request{
 	"check_update_force":        {Command: CmdCheckUpdate, Force: true},
 	"download_update":           {Command: CmdDownloadUpdate},
 	"apply_update":              {Command: CmdApplyUpdate},
+	"log_history":               {Command: CmdLogHistory, LogLimit: ptr(3000)},
+	"log_history_default":       {Command: CmdLogHistory},
+	"log_files":                 {Command: CmdLogFiles},
+	"log_read":                  {Command: CmdLogRead, LogFile: ptr("daemon-20261210T101500Z.log"), LogOffset: ptr(int64(1048576))},
+	"log_read_start":            {Command: CmdLogRead, LogFile: ptr("daemon-20261210T101500Z.log")},
 	"set_settings": {Command: CmdSetSettings, Settings: &Settings{
 		LogLevel:  "warn",
 		IPVersion: "v4",
@@ -422,6 +427,23 @@ var sharedResponses = map[string]Response{
 	}},
 
 	"settings": {Status: StatusSettings, Settings: defaultSettingsDoc()},
+
+	// The log verbs: history (oldest first; the empty reply omits the list),
+	// the file list (oldest first), one read chunk (byte offsets).
+	"log_history": {Status: StatusLogHistory, LogLines: []LogLine{
+		{Seq: 41, Ts: "2026-12-10T10:15:00.123Z", Level: "info", Source: "daemon", Message: `activate: profile "Home" node "node-a" mode tun core sing-box (session #3)`},
+		{Seq: 42, Ts: "2026-12-10T10:15:01.004Z", Level: "warn", Source: "xray", Message: "proxy/vless/outbound: failed to find an available destination"},
+		{Seq: 43, Ts: "2026-12-10T10:15:01.250Z", Level: "error", Source: "sing-box", Message: "[3712 1.2s] outbound/vless[node-a]: dial tcp 198.51.100.7:443: i/o timeout"},
+	}},
+	"log_history_empty": {Status: StatusLogHistory},
+	"log_files": {Status: StatusLogFiles, LogFiles: []LogFile{
+		{Name: "daemon-20261209T081200Z.log", Size: 5242712},
+		{Name: "daemon-20261210T101500Z.log", Size: 183204},
+	}},
+	"log_chunk": {Status: StatusLogChunk, LogChunk: &LogChunk{
+		Name: "daemon-20261210T101500Z.log", Offset: 1048576, NextOffset: 1048707, EOF: true,
+		Data: "2026-12-10T10:15:00.123Z INFO  daemon   activate: profile \"Home\" node \"node-a\"\n2026-12-10T10:15:01.004Z WARN  xray     dial failed\n",
+	}},
 	"settings_needs_reactivation": {Status: StatusSettings, Settings: func() *Settings {
 		s := defaultSettingsDoc()
 		s.SocksPort = 1080
@@ -463,6 +485,7 @@ var sharedEvents = map[string]Event{
 	"traffic":      {Event: EventTraffic, Up: ptr(uint64(4096)), Down: ptr(uint64(1048576))},
 	"traffic_zero": {Event: EventTraffic, Up: ptr(uint64(0)), Down: ptr(uint64(0))},
 	"log":          {Event: EventLog, Level: "warning", Message: "outbound timeout"},
+	"log_full":     {Event: EventLog, Seq: 42, Ts: "2026-12-10T10:15:01.004Z", Level: "warn", Source: "xray", Message: "proxy/vless/outbound: failed to find an available destination"},
 }
 
 func testDecodeRequests(t *testing.T, rel string, table map[string]Request) {

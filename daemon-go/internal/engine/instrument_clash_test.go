@@ -9,43 +9,53 @@ package engine
 import (
 	"fmt"
 	"path/filepath"
-	"sync"
+	"strings"
 	"testing"
+
+	"ironlink/daemon/internal/logs"
 )
 
-// TestLogSinkReceivesBoxLines: a session built with a LogSink gets the box's
-// startup lines (debug level so there is guaranteed output).
+// TestLogSinkReceivesBoxLines: a session built with a Logger gets the box's
+// startup lines at debug although the compiled console level is "panic" —
+// the platform writer sees every level — with the platform formatter's
+// level/uptime prefix and colors stripped.
 func TestLogSinkReceivesBoxLines(t *testing.T) {
-	var mu sync.Mutex
-	var lines []string
-	sink := func(level, message string) {
-		mu.Lock()
-		lines = append(lines, level+": "+message)
-		mu.Unlock()
+	lg, err := logs.New(logs.Options{Level: logs.LevelDebug})
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	sbCfg := []byte(fmt.Sprintf(`{
-      "log": {"level":"debug"},
+      "log": {"level":%q},
       "experimental": {"cache_file": {"enabled": true, "path": %q}},
       "inbounds": [{"type":"socks","tag":"socks-in","listen":"127.0.0.1","listen_port":%d}],
       "outbounds": [{"type":"direct","tag":"direct"}],
       "route": {"final":"direct"}
-    }`, filepath.Join(t.TempDir(), "cache.db"), freePort(t)))
+    }`, SingBoxLogLevel, filepath.Join(t.TempDir(), "cache.db"), freePort(t)))
 	xrayCfg := []byte(`{
       "log": {"loglevel":"warning"},
       "inbounds": [{"listen":"@il-logsink-stub","protocol":"socks","settings":{"udp":false}}],
       "outbounds": [{"protocol":"freedom","tag":"direct"}]
     }`)
 
-	sess, err := StartWithOptions(sbCfg, xrayCfg, StartOptions{LogSink: sink})
+	sess, err := StartWithOptions(sbCfg, xrayCfg, StartOptions{Logger: lg})
 	if err != nil {
 		t.Fatalf("StartWithOptions: %v", err)
 	}
 	sess.Close()
 
-	mu.Lock()
-	defer mu.Unlock()
-	if len(lines) == 0 {
-		t.Fatal("the log sink received no lines from a debug-level box")
+	lines := lg.History(1000)
+	var boxLines int
+	for _, e := range lines {
+		if e.Source != logs.SourceSingBox {
+			continue
+		}
+		boxLines++
+		if strings.ContainsRune(e.Message, 0x1b) || boxPrefixRE.MatchString(e.Message) {
+			t.Errorf("sing-box line kept its console decoration: %q", e.Message)
+		}
+	}
+	if boxLines == 0 {
+		t.Fatalf("the logger received no sing-box lines from a debug-gated box: %+v", lines)
 	}
 }

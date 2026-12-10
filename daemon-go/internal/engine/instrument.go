@@ -4,8 +4,8 @@
 //   - traffic: a ConnectionTracker appended to the box router wraps every
 //     routed connection with sing's counter conns (read = upload, write =
 //     download — the same orientation as clash trafficontrol);
-//   - logs: a PlatformLogWriter fans sing-box log lines into a caller sink
-//     (the daemon turns them into Log events; the hub drops under load);
+//   - logs: a PlatformLogWriter feeds sing-box's lines into the daemon's log
+//     stream (logging.go);
 //   - latency: an EPHEMERAL in-process xray instance per probed node dials a
 //     204 endpoint via core.Dial — no Observatory, no /debug/vars port, and
 //     used for the nodes selection routes to xray (sing-box-routed nodes use
@@ -21,13 +21,11 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
-	boxlog "github.com/sagernet/sing-box/log"
 	tun "github.com/sagernet/sing-tun"
 	"github.com/sagernet/sing/common/bufio"
 	M "github.com/sagernet/sing/common/metadata"
@@ -222,48 +220,6 @@ func (f *flowCounter) CountForward(n int)            { f.c.up.Add(int64(n)); f.r
 func (f *flowCounter) CountReverse(n int)            { f.c.down.Add(int64(n)); f.rb.down.Add(int64(n)) }
 func (f *flowCounter) FlowEstablished()              {}
 func (f *flowCounter) CloseFlow(tun.FlowCloseReason) {}
-
-// LogSink receives one sing-box log line. It is called on the logging path —
-// it must be cheap and MUST NOT block (the daemon's sink hands off to the
-// event hub, which drops when subscribers lag).
-type LogSink func(level, message string)
-
-// sinkWriter adapts a LogSink to sing-box's PlatformWriter hook.
-type sinkWriter struct {
-	sink LogSink
-}
-
-func (w sinkWriter) DisableColors() bool { return true }
-
-func (w sinkWriter) WriteMessage(level boxlog.Level, message string) {
-	if isProcessSearchLine(message) {
-		return
-	}
-	w.sink(boxlog.FormatLevel(level), message)
-}
-
-// processSearchMarkers are the per-connection lines sing-box's router emits at
-// INFO level once find_process is on (route/route.go) — one per routed
-// connection. Per-app traffic accounting needs find_process always-on, but
-// these would flood the GUI log feed, so they are dropped from the sink. The
-// formatted message carries a level + connection-id prefix, hence a substring
-// (not prefix) match on the stable router wording.
-var processSearchMarkers = []string{
-	"found process path: ",
-	"found package name: ",
-	"found user: ",
-	"found user id: ",
-	"failed to search process: ",
-}
-
-func isProcessSearchLine(message string) bool {
-	for _, m := range processSearchMarkers {
-		if strings.Contains(message, m) {
-			return true
-		}
-	}
-	return false
-}
 
 // probeTimeout bounds one whole probe (warm-up tries + measure). It is the
 // FALLBACK only: probeThroughXray honours a caller's shorter ctx deadline but

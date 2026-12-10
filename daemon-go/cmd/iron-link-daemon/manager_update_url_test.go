@@ -35,7 +35,8 @@ func TestApplyUpdateURLOverride(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := emptyManager(t)
 			var logw bytes.Buffer
-			m.applyUpdateURLOverride(func(string) string { return tc.raw }, &logw)
+			teeLogger(t, m, &logw)
+			m.applyUpdateURLOverride(func(string) string { return tc.raw })
 			if got := m.manifestURLs(); !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("manifest URLs = %q, want %q", got, tc.want)
 			}

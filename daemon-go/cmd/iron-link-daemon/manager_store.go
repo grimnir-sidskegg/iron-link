@@ -9,11 +9,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"os"
 	"time"
 
 	"ironlink/daemon/internal/api"
+	"ironlink/daemon/internal/logs"
 	"ironlink/daemon/internal/proxy"
+	"ironlink/daemon/internal/redact"
 	"ironlink/daemon/internal/routing"
 	"ironlink/daemon/internal/store"
 	"ironlink/daemon/internal/subscription"
@@ -131,7 +132,7 @@ func (m *manager) listNodes(req api.Request) api.Response {
 				Active:        active,
 				EligibleCores: []api.CoreType{}, // wire shape: always an array
 				Kind:          api.NodeKindGroup,
-				Members:       resolveGroupMemberIDs(p, n),
+				Members:       resolveGroupMemberIDs(m.log, p, n),
 			})
 			continue
 		}
@@ -163,7 +164,7 @@ func (m *manager) listNodes(req api.Request) api.Response {
 // or removed node) are dropped, with the count logged — an explicit user list
 // is the only membership that can silently shed this way (AllOfSub is derived
 // fresh each call). Never returns nil (wire shape: an array).
-func resolveGroupMemberIDs(p *store.Profile, g *store.Node) []string {
+func resolveGroupMemberIDs(lg *logs.Logger, p *store.Profile, g *store.Node) []string {
 	ids := []string{}
 	if g.Group.AllOfSub != nil {
 		sub := *g.Group.AllOfSub
@@ -184,7 +185,7 @@ func resolveGroupMemberIDs(p *store.Profile, g *store.Node) []string {
 		}
 	}
 	if dropped > 0 {
-		fmt.Fprintf(os.Stderr, "iron-link-daemon: group %q dropped %d unresolved member(s)\n", g.Group.Name, dropped)
+		lg.Debugf("group %q: %d member(s) no longer resolve and are left out", g.Group.Name, dropped)
 	}
 	return ids
 }
@@ -463,7 +464,9 @@ func (m *manager) listSubscriptions(req api.Request) api.Response {
 			NodeCount:         count,
 			Format:            string(format),
 			UpdateIntervalSec: s.UpdateIntervalSec,
-			LastError:         s.LastError,
+			// Redacted on read too: an error stored before redaction
+			// existed may still quote the tokenised URL.
+			LastError: redact.Text(s.LastError),
 		})
 	}
 	return api.Response{Status: api.StatusSubscriptions, Subscriptions: infos}
@@ -510,6 +513,8 @@ func (m *manager) addSubscription(req api.Request) api.Response {
 		// The initial fetch: its failure does NOT undo the add — the
 		// subscription stays stored and the outcome is reported.
 		results := subscription.Refresh(context.Background(), p, subID, m.subscriptionUA())
+		m.log.Infof("subscription %q added (%s)", name, redact.URL(*req.URL))
+		m.logRefreshResults("initial fetch", results)
 		return api.Response{
 			Status:    api.StatusRefreshed,
 			Message:   "subscription added: " + name,
@@ -528,6 +533,7 @@ func (m *manager) refreshSubscriptions(req api.Request) api.Response {
 		if only != "" && len(results) == 0 {
 			return api.Response{}, fmt.Errorf("subscription %q not found", only)
 		}
+		m.logRefreshResults("manual refresh", results)
 		return api.Response{Status: api.StatusRefreshed, Refreshed: m.publishRefreshLocked(results)}, nil
 	})
 }
@@ -705,6 +711,21 @@ func (m *manager) removeRouting(req api.Request) api.Response {
 		p.RemoveRouting(rc.ID)
 		return api.Response{Status: api.StatusOk, Message: "routing removed: " + display}, nil
 	})
+}
+
+// logRefreshResults records one line per refreshed subscription of a
+// client-requested refresh (the background sweep logs its own, with the
+// retry schedule). Result errors are already redacted (no token).
+func (m *manager) logRefreshResults(trigger string, results []subscription.Result) {
+	for _, r := range results {
+		switch {
+		case r.Skipped || r.Discarded:
+		case r.Err != "":
+			m.log.Warnf("subscription %q: %s failed: %s", r.Name, trigger, r.Err)
+		default:
+			m.log.Infof("subscription %q: %s: %d nodes (+%d -%d), format %s", r.Name, trigger, r.Count, r.Added, r.Removed, r.Format)
+		}
+	}
 }
 
 // publishRefreshLocked converts pipeline results to the wire shape and emits

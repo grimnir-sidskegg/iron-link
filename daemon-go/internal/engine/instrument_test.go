@@ -135,21 +135,6 @@ func TestPerOutcomeBuckets(t *testing.T) {
 	}
 }
 
-// TestProcessSearchLinesDropped: the per-connection process-search lines
-// find_process emits at INFO must NOT reach the sink (they'd flood the GUI
-// feed), but ordinary lines must pass through.
-func TestProcessSearchLinesDropped(t *testing.T) {
-	var got []string
-	w := sinkWriter{sink: func(_, message string) { got = append(got, message) }}
-	// Shaped like the platform formatter's output: level + id prefix + message.
-	w.WriteMessage(0, "INFO[0000] [123 1s] found process path: /usr/bin/firefox, user: alice")
-	w.WriteMessage(0, "INFO[0000] [124 1s] failed to search process: not found")
-	w.WriteMessage(0, "INFO[0000] inbound/tun: started at tun777")
-	if len(got) != 1 || got[0] != "INFO[0000] inbound/tun: started at tun777" {
-		t.Errorf("sink received %v, want only the non-process line", got)
-	}
-}
-
 // TestProbeThroughXray measures against a LOCAL server through a freedom xray
 // — the probe path (core.Dial → routing → HTTP timing) without a real node.
 func TestProbeThroughXray(t *testing.T) {

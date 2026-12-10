@@ -235,7 +235,7 @@ func TestSubscriptionSweepInfoLog(t *testing.T) {
 	events := subscribeEvents(t, m)
 	m.sweepSubscriptions(context.Background())
 	logs := collectEvents(events, api.EventLog, 300*time.Millisecond)
-	if got := logLines(logs, "info", `subscription "sub-1": refreshed, 1 nodes (+1 -0)`); len(got) != 1 {
+	if got := logLines(logs, "info", `subscription "sub-1": refreshed, 1 nodes (+1 -0), format links (automatic)`); len(got) != 1 {
 		t.Errorf("info log lines = %+v, want the refreshed line", logs)
 	}
 }

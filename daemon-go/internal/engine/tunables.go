@@ -9,8 +9,6 @@ import "fmt"
 // before settings existed), so plans built without a manager — tests, the
 // validation harness — keep the proven shapes.
 type Tunables struct {
-	// LogLevel: both cores' log config ("error"/"warn"/"info"/"debug").
-	LogLevel string
 	// IPVersion: "v4" / "v6" / "both" — which addresses the TUN carries.
 	// DNSStrategy is a SEPARATE STORED field, but the two are not free of each
 	// other at COMPILE time: a single-family TUN cannot carry the other family,
@@ -53,7 +51,6 @@ type DNSUpstream struct {
 // DefaultTunables mirrors store.DefaultSettings' engine subset.
 func DefaultTunables() Tunables {
 	return Tunables{
-		LogLevel:    "info",
 		IPVersion:   "both",
 		DNSStrategy: "prefer_ipv4",
 		DNS:         []DNSUpstream{{Type: "tls", Address: "8.8.8.8"}},

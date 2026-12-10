@@ -1,0 +1,8 @@
+{
+  "status": "log_history",
+  "log_lines": [
+    {"seq": 41, "ts": "2026-12-10T10:15:00.123Z", "level": "info", "source": "daemon", "message": "activate: profile \"Home\" node \"node-a\" mode tun core sing-box (session #3)"},
+    {"seq": 42, "ts": "2026-12-10T10:15:01.004Z", "level": "warn", "source": "xray", "message": "proxy/vless/outbound: failed to find an available destination"},
+    {"seq": 43, "ts": "2026-12-10T10:15:01.250Z", "level": "error", "source": "sing-box", "message": "[3712 1.2s] outbound/vless[node-a]: dial tcp 198.51.100.7:443: i/o timeout"}
+  ]
+}

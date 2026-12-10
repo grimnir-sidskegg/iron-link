@@ -97,15 +97,14 @@ func TestPlanTUNDefaultTunablesKeepProvenShape(t *testing.T) {
 	if route["default_domain_resolver"] != "dns-primary" {
 		t.Fatalf("domain resolver = %v, want dns-primary", route["default_domain_resolver"])
 	}
-	if cfg["log"].(map[string]any)["level"] != "info" {
-		t.Fatalf("default log level drifted")
+	if cfg["log"].(map[string]any)["level"] != SingBoxLogLevel {
+		t.Fatalf("sing-box console log level = %v, want %q (lines go through the platform writer)", cfg["log"], SingBoxLogLevel)
 	}
 }
 
 func TestPlanTUNCustomTunables(t *testing.T) {
 	plan := tunablesPlan()
 	plan.Tunables = &Tunables{
-		LogLevel:     "debug",
 		IPVersion:    "v4",
 		DNSStrategy:  "prefer_ipv6", // deliberately divergent from IPVersion
 		DNS:          []DNSUpstream{{Type: "udp", Address: "1.1.1.1"}, {Type: "https", Address: "9.9.9.9"}},
@@ -163,8 +162,8 @@ func TestPlanTUNCustomTunables(t *testing.T) {
 		t.Fatalf("via_tunnel must resolve outbound domains via the bootstrap, got %v",
 			route["default_domain_resolver"])
 	}
-	if cfg["log"].(map[string]any)["level"] != "debug" {
-		t.Fatal("log level not applied")
+	if cfg["log"].(map[string]any)["level"] != SingBoxLogLevel {
+		t.Fatal("the settings log level must not reach the compiled config (the daemon gate filters)")
 	}
 }
 
@@ -225,7 +224,6 @@ func TestPlanTUNLanBypassDisabled(t *testing.T) {
 func TestPlanSocksUsesTunables(t *testing.T) {
 	plan := tunablesPlan()
 	plan.Tunables = &Tunables{
-		LogLevel:    "error",
 		IPVersion:   "v6",
 		DNSStrategy: "ipv6_only",
 		DNS:         []DNSUpstream{{Type: "tls", Address: "2606:4700:4700::1111"}},
@@ -237,8 +235,8 @@ func TestPlanSocksUsesTunables(t *testing.T) {
 		t.Fatalf("PlanSocksConfigs: %v", err)
 	}
 	cfg := decodeCfg(t, sbCfg)
-	if cfg["log"].(map[string]any)["level"] != "error" {
-		t.Fatal("log level not applied to the socks plan")
+	if cfg["log"].(map[string]any)["level"] != SingBoxLogLevel {
+		t.Fatal("the socks plan must silence the sing-box console too")
 	}
 	if cfg["dns"].(map[string]any)["strategy"] != "ipv6_only" {
 		t.Fatal("dns strategy must be applied to the socks plan")

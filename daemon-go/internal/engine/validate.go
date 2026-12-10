@@ -11,7 +11,6 @@ import (
 	"bytes"
 	"encoding/json"
 
-	xcore "github.com/xtls/xray-core/core"
 	xserial "github.com/xtls/xray-core/infra/conf/serial"
 
 	"ironlink/daemon/internal/api"
@@ -33,7 +32,7 @@ func ValidateNodeConfig(p proxy.Profile, core api.CoreType) error {
 		if err != nil {
 			return err
 		}
-		inst, err := xcore.New(c) // construct only; never Start (no sockets opened)
+		inst, err := newXrayInstance(c) // construct only; never Start (no sockets opened)
 		if err != nil {
 			return err
 		}

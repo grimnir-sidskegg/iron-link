@@ -14,19 +14,56 @@ import '../ipc/client.dart';
 import '../platform/update_launcher.dart';
 import '../wire/wire.dart';
 
-/// One line in the session feed (logs + core errors + subscription
-/// updates, merged).
+/// One line in the session feed: the daemon's unified log (daemon + both
+/// cores) plus core errors.
 class FeedLine {
-  FeedLine(this.at, this.level, this.message);
+  FeedLine(this.at, this.level, this.message, {this.seq, this.source = ''});
 
+  /// Local time: the daemon's timestamp, or the receive time for a line from
+  /// a daemon that sends none.
   final DateTime at;
+
+  /// Canonical level — "error" | "warn" | "info" | "debug" (see
+  /// [canonicalLogLevel]).
   final String level;
   final String message;
+
+  /// The daemon's line counter; null for a line from an older daemon or one
+  /// synthesized by this client.
+  final int? seq;
+
+  /// "daemon" | "sing-box" | "xray"; "" when unknown.
+  final String source;
 }
+
+/// Folds the level spellings seen on the wire (current daemons send
+/// error/warn/info/debug; older ones "warning", and the cores have
+/// trace/fatal/panic) onto the four levels the Logs page filters by.
+/// Anything unrecognized counts as info.
+String canonicalLogLevel(String level) => switch (level.toLowerCase()) {
+      'error' || 'err' || 'fatal' || 'panic' => 'error',
+      'warn' || 'warning' => 'warn',
+      'debug' || 'trace' => 'debug',
+      _ => 'info',
+    };
+
+/// Severity rank of a canonical level: error 0 … debug 3.
+int logLevelRank(String level) => switch (canonicalLogLevel(level)) {
+      'error' => 0,
+      'warn' => 1,
+      'info' => 2,
+      _ => 3,
+    };
 
 /// Matches ANSI CSI escape sequences (`ESC [ … final-byte`) — the SGR colour
 /// codes sing-box paints onto a log line.
 final _ansiEscape = RegExp(r'\x1B\[[0-?]*[ -/]*[@-~]');
+
+/// The leading word of a message (a candidate level prefix).
+final _leadingWord = RegExp(r'^([A-Za-z]+)');
+
+/// sing-box's uptime bracket: `[<seconds>]` followed by blanks.
+final _uptimeBracket = RegExp(r'^\[\d+\]\s*');
 
 /// Normalizes a feed message for display. sing-box's platform formatter bakes
 /// two noisy prefixes onto every line — the level and the daemon uptime in
@@ -43,10 +80,13 @@ final _ansiEscape = RegExp(r'\x1B\[[0-?]*[ -/]*[@-~]');
 /// gets recoloured from our palette ([logs_page] tints the level column and the
 /// connection id). Left in, the codes would defeat the prefix-strip regexes
 /// below (which anchor on a letter / `[`) and render as raw escapes.
+///
+/// Only lines from a daemon that predates the unified log need this (it now
+/// strips both prefixes itself); the session applies it to those alone.
 @visibleForTesting
 String normalizeFeedMessage(String level, String message) {
   var m = message.replaceAll(_ansiEscape, '');
-  final lvl = RegExp(r'^([A-Za-z]+)').firstMatch(m);
+  final lvl = _leadingWord.firstMatch(m);
   if (lvl != null) {
     final token = lvl.group(1)!.toLowerCase();
     final want = level.toLowerCase();
@@ -56,9 +96,20 @@ String normalizeFeedMessage(String level, String message) {
   }
   // The uptime bracket is a single number; the connection-id bracket has a
   // space inside, so this won't touch it.
-  m = m.replaceFirst(RegExp(r'^\[\d+\]\s*'), '');
+  m = m.replaceFirst(_uptimeBracket, '');
   return m.trimLeft();
 }
+
+/// The daemon's settings-change line for the log level:
+/// `settings changed: log_level "info" -> "debug"` (other fields may follow).
+final _logLevelChange =
+    RegExp(r'^settings changed:.*\blog_level "[a-z]*" -> "([a-z]+)"');
+
+/// The daemon's start line, which states the level it starts recording at
+/// (read from the store, without a change line):
+/// `listening at <addr> (config dir <dir>, log level info)`.
+final _logLevelAtStart =
+    RegExp(r'^listening at .*\(config dir .*, log level ([a-z]+)\)$');
 
 /// One second of traffic (deltas, as the daemon emits them).
 class TrafficPoint {
@@ -81,7 +132,16 @@ class DaemonSession extends ChangeNotifier {
   static const _reconnectDelay = Duration(seconds: 1);
   static const _pollInterval = Duration(seconds: 5);
   static const _trafficWindow = 180; // seconds of chart history
-  static const _feedCap = 500;
+
+  /// Lines requested from `log_history` on every (re)connect.
+  static const historyLimit = 3000;
+
+  /// The feed's bound; older lines fall off the front.
+  static const feedCap = 5000;
+
+  /// The minimum spacing of feed notifications: a debug-level flood repaints
+  /// the Logs page at most this often instead of once per line.
+  static const feedNotifyInterval = Duration(milliseconds: 100);
 
   /// The safety net for [updating]: cleared even when the new daemon never
   /// shows a different version (e.g. the user cancelled the UAC consent,
@@ -197,8 +257,128 @@ class DaemonSession extends ChangeNotifier {
   int totalDown = 0;
   TrafficPoint get rate => traffic.isEmpty ? TrafficPoint(0, 0) : traffic.last;
 
-  /// Merged event feed for the Logs page.
+  /// The Logs page feed, oldest → newest, bounded by [feedCap]: prefilled
+  /// from `log_history` on every (re)connect, then extended by live `log`
+  /// events, de-duplicated by the daemon's line counter. Feed changes do NOT
+  /// notify this object's listeners — see [feedChanges].
   final Queue<FeedLine> feed = Queue();
+
+  /// Lines appended to [feed] since the session started (never decreases,
+  /// unaffected by the cap) — the Logs page counts lines that arrived while
+  /// its view was paused by it.
+  int feedTotal = 0;
+
+  /// Lines the daemon logged that never reached the feed: gaps in the line
+  /// counter of the live stream (the daemon's hub drops lines for a slow
+  /// subscriber) and lines older than the history a reconnect fetched.
+  int droppedLines = 0;
+
+  final ValueNotifier<int> _feedRev = ValueNotifier(0);
+  Timer? _feedTimer;
+
+  /// Notifies when [feed] / [droppedLines] changed — coalesced to at most one
+  /// notification per [feedNotifyInterval].
+  ValueListenable<int> get feedChanges => _feedRev;
+
+  final ValueNotifier<String?> _recordingLevel = ValueNotifier(null);
+
+  /// The daemon's `settings.log_level` — what it RECORDS (its log files and
+  /// this feed); the Logs page's level selector only narrows the display.
+  /// Read via `get_settings` on every (re)connect, updated by [noteSettings]
+  /// (the Settings page's load and save) and by the daemon's own "settings
+  /// changed: log_level …" line (a change from another client), live or in
+  /// a history reply. Canonical spelling; null while unknown — before the
+  /// first answer, from a daemon that does not answer, and while
+  /// disconnected.
+  ValueListenable<String?> get recordingLevel => _recordingLevel;
+
+  /// Bumped by every update that is NEWER than any `get_settings` already in
+  /// flight: a live level-change or start line (including one that arrived
+  /// live but was already in the history reply), a save reply, a disconnect.
+  /// Each request runs on its own connection, so a fetched reply can land
+  /// after such an update and must then be dropped (see [noteSettings]).
+  /// Fetched replies and the history replay do not bump it. They are served
+  /// on separate connections at different moments, so neither reliably
+  /// outranks the other; any change that happened between the two also
+  /// arrives as a live line (buffered while the history is pending, then
+  /// applied in order), and that live line is what settles the level. With
+  /// the start line resetting the level, a replay of earlier processes ends
+  /// at the current process's level, as the fetch does.
+  int _levelGen = 0;
+
+  /// [_levelGen] when the in-flight history request was issued: a replay
+  /// is applied only if no newer update (live, save) landed meanwhile.
+  int _historyLevelGen = 0;
+
+  /// The current update generation, to pass as `fetchedAt` to [noteSettings]
+  /// for a `get_settings` issued now.
+  int get recordingLevelGen => _levelGen;
+
+  /// Records a settings document the daemon returned. A save reply is
+  /// current by definition; for a `get_settings` reply pass [fetchedAt] (the
+  /// [recordingLevelGen] read when the request was issued) — it is dropped
+  /// when a newer update landed meanwhile.
+  void noteSettings(Settings settings, {int? fetchedAt}) {
+    if (fetchedAt != null && fetchedAt != _levelGen) return;
+    _setRecordingLevel(settings.logLevel, newer: fetchedAt == null);
+  }
+
+  /// Sets the level; [newer] marks an update that outranks fetches in flight.
+  void _setRecordingLevel(String? level, {required bool newer}) {
+    if (_disposed) return;
+    if (newer) _levelGen++;
+    _recordingLevel.value = level == null ? null : canonicalLogLevel(level);
+  }
+
+  Future<void> _refreshRecordingLevel() async {
+    final gen = _levelGen;
+    try {
+      noteSettings(await client.getSettings(), fetchedAt: gen);
+    } on Object {
+      // Unknown until the next connect or save; the Logs page copes.
+    }
+  }
+
+  /// Follows the daemon's own record of its log level — a change (always
+  /// logged, whoever made it) or a start (the level a restarted process took
+  /// from the store) — for each line as it enters the feed, in order.
+  /// [replay] marks a history line (see [_levelGen]).
+  void _noteLevelChange(String source, String message, {bool replay = false}) {
+    if (source != 'daemon') return;
+    final m = _logLevelChange.firstMatch(message) ??
+        _logLevelAtStart.firstMatch(message);
+    if (m == null) return;
+    if (replay) {
+      if (_levelGen == _historyLevelGen) {
+        _setRecordingLevel(m.group(1), newer: false);
+      }
+    } else {
+      _setRecordingLevel(m.group(1), newer: true);
+    }
+  }
+
+  /// The newest line counter (and its timestamp) the feed holds; null before
+  /// the first line from a daemon that sends counters.
+  int? _lastSeq;
+  String _lastTs = '';
+
+  /// A `log_history` request is in flight: live lines wait in [_pendingLive]
+  /// (with their receive time) so the merge by counter stays ordered.
+  bool _historyPending = false;
+  int _historyGen = 0;
+  final Queue<(LogEvent, DateTime)> _pendingLive = Queue();
+
+  /// [feedTotal] when the in-flight history request was issued: lines
+  /// appended since (core errors — counted lines wait in [_pendingLive])
+  /// survive a history reset.
+  int _historyMark = 0;
+
+  /// The last history request failed: whether the daemon behind this
+  /// connection is the one [_lastSeq] came from is unknown, so the next live
+  /// counter is taken as the new baseline (a counter at or below ours means a
+  /// restarted daemon, not a duplicate — nothing of this connection has been
+  /// shown yet).
+  bool _rebaseSeq = false;
 
   /// Bumped on `subscription_updated` and on every (re)connect so list pages
   /// know to reload.
@@ -232,9 +412,13 @@ class DaemonSession extends ChangeNotifier {
           // The daemon is confirmed up (this also fires after a reconnect —
           // e.g. an update restart): read its update verdict, non-fatally.
           _refreshUpdateStatus();
+          // Prefill the feed with what the daemon logged before (or while
+          // this client was away).
+          _beginHistory();
+          _refreshRecordingLevel();
+          notifyListeners();
         }
-        _onEvent(event);
-        notifyListeners();
+        if (_onEvent(event)) notifyListeners();
       },
       onError: _scheduleReconnect,
       onDone: () => _scheduleReconnect('the daemon closed the event stream'),
@@ -257,12 +441,17 @@ class DaemonSession extends ChangeNotifier {
     active = null;
     activeNodeLive = activeNodeLiveId = null;
     routingWarnings = const [];
+    // The recording level is re-read on reconnect; until then it is unknown
+    // (and a reply still in flight from the old connection is void).
+    _setRecordingLevel(null, newer: true);
     if (changed) notifyListeners();
     _retry?.cancel();
     _retry = Timer(_reconnectDelay, _connectEvents);
   }
 
-  void _onEvent(Event event) {
+  /// Applies one event; true when the session's own listeners must hear
+  /// about it (log lines only touch the feed, which notifies separately).
+  bool _onEvent(Event event) {
     switch (event) {
       case StateEvent():
         entries = event.entries;
@@ -293,15 +482,14 @@ class DaemonSession extends ChangeNotifier {
         totalUp += event.up;
         totalDown += event.down;
       case LogEvent():
-        _pushFeed(event.level, event.message);
+        _applyLive(event, DateTime.now());
+        return false;
       case CoreErrorEvent():
-        _pushFeed('error',
-            '[${event.role ?? 'core'}/${event.stage}] ${event.message}');
+        _appendFeed(FeedLine(DateTime.now(), 'error',
+            '[${event.role ?? 'core'}/${event.stage}] ${event.message}'));
       case SubscriptionUpdatedEvent():
+        // The daemon logs the refresh itself; only the lists need a reload.
         storeRev++;
-        _pushFeed('info',
-            'subscription ${event.subId}: +${event.added} -${event.removed} '
-            '(${event.total} total)');
       case UpdateAvailableEvent():
         // The event is only a nudge (the hub has no replay) — the cached
         // check_update reply is the truth, so re-read it.
@@ -318,6 +506,192 @@ class DaemonSession extends ChangeNotifier {
       case UnknownEvent():
         break; // forward compatibility: skip, don't fail
     }
+    return true;
+  }
+
+  // ---- log feed ------------------------------------------------------------
+
+  /// Starts a `log_history` fetch for this connection; live lines are
+  /// buffered until it lands (or fails).
+  void _beginHistory() {
+    final gen = ++_historyGen;
+    // A request superseding one still in flight keeps the earlier mark:
+    // lines appended since THAT request went out must survive a reset too.
+    if (!_historyPending) _historyMark = feedTotal;
+    _historyLevelGen = _levelGen;
+    _historyPending = true;
+    _pendingLive.clear();
+    _loadHistory(gen);
+  }
+
+  Future<void> _loadHistory(int gen) async {
+    List<LogLine>? lines;
+    try {
+      lines = await client.logHistory(limit: historyLimit);
+    } on Object {
+      // An older daemon without the verb ("unimplemented verb"), the daemon
+      // went away, or the connection broke mid-reply: live lines only.
+    }
+    if (_disposed || gen != _historyGen) return;
+    try {
+      if (lines != null) {
+        _rebaseSeq = false;
+        _applyHistory(lines);
+      } else {
+        _rebaseSeq = _lastSeq != null;
+      }
+    } finally {
+      // Whatever happened, the buffered live lines must flow again.
+      _historyPending = false;
+      final buffered = List.of(_pendingLive);
+      _pendingLive.clear();
+      for (final (event, at) in buffered) {
+        _applyLive(event, at);
+      }
+      _markFeedDirty();
+    }
+  }
+
+  /// Merges a `log_history` reply into the feed. Against the same daemon
+  /// process only the lines newer than the feed's newest are appended; a
+  /// first fill, or a daemon whose counter went back (it restarted), replaces
+  /// the feed with the history — keeping the uncounted lines (core errors)
+  /// that arrived while the request was in flight. A replacement is not "new
+  /// lines" for a paused view: [feedTotal] counts only what is appended after
+  /// the lines already shown.
+  void _applyHistory(List<LogLine> lines) {
+    if (lines.isEmpty) {
+      // Nothing logged yet (a fresh daemon): continuity is unknown, so the
+      // next live line starts the count afresh.
+      _lastSeq = null;
+      return;
+    }
+    final known = _lastSeq;
+    var restarted = known == null || lines.last.seq < known;
+    if (!restarted) {
+      // Same counter range: the line at our newest counter must be the very
+      // line we hold, or this is a restarted daemon that already logged more.
+      for (final l in lines) {
+        if (l.seq == known) {
+          restarted = l.ts != _lastTs;
+          break;
+        }
+      }
+    }
+    if (restarted) {
+      final since = (feedTotal - _historyMark).clamp(0, feed.length);
+      final kept = feed.toList().sublist(feed.length - since);
+      feed.clear();
+      droppedLines = 0;
+      for (final l in lines) {
+        _noteLevelChange(l.source, l.message, replay: true);
+        _appendFeed(_lineOf(l.seq, l.ts, l.level, l.source, l.message, null),
+            counted: false);
+      }
+      for (final l in kept) {
+        _appendFeed(l, counted: false);
+      }
+    } else {
+      final fresh = lines.where((l) => l.seq > known!).toList();
+      if (fresh.isNotEmpty && fresh.first.seq > known! + 1) {
+        // Logged while this client was away and already out of the history.
+        droppedLines += fresh.first.seq - known - 1;
+      }
+      for (final l in fresh) {
+        _noteLevelChange(l.source, l.message, replay: true);
+        _appendFeed(_lineOf(l.seq, l.ts, l.level, l.source, l.message, null));
+      }
+    }
+    _lastSeq = lines.last.seq;
+    _lastTs = lines.last.ts;
+  }
+
+  /// Applies one live `log` event received at [receivedAt].
+  void _applyLive(LogEvent e, DateTime receivedAt) {
+    if (_historyPending) {
+      _pendingLive.addLast((e, receivedAt));
+      if (_pendingLive.length > feedCap) _pendingLive.removeFirst();
+      return;
+    }
+    final seq = e.seq;
+    if (seq != null) {
+      final known = _lastSeq;
+      if (_rebaseSeq) {
+        // No history to compare with: a counter at or below ours is a
+        // restarted daemon's (its lines start a new count); a higher one
+        // continues ours, and the gap is what went unseen meanwhile.
+        _rebaseSeq = false;
+        if (known != null && seq > known + 1) {
+          droppedLines += seq - known - 1;
+        }
+      } else if (known != null) {
+        if (seq <= known) {
+          if (known - seq > historyLimit) {
+            // The counter jumped far back without a reconnect: a restarted
+            // daemon. Re-read its history; this line is merged after it.
+            _beginHistory();
+            _pendingLive.addLast((e, receivedAt));
+            return;
+          }
+          // Already in the feed (history overlap). The line still arrived
+          // live, after any fetch in flight was served: a level change in it
+          // outranks that fetch, whether or not the replay applied it.
+          _noteLevelChange(e.source, e.message);
+          return;
+        }
+        if (seq > known + 1) droppedLines += seq - known - 1;
+      }
+      _lastSeq = seq;
+      _lastTs = e.ts;
+    }
+    _noteLevelChange(e.source, e.message);
+    _appendFeed(
+        _lineOf(seq, e.ts, e.level, e.source, e.message, receivedAt));
+  }
+
+  FeedLine _lineOf(int? seq, String ts, String level, String source,
+      String message, DateTime? receivedAt) {
+    final stamp = ts.isEmpty ? null : DateTime.tryParse(ts);
+    return FeedLine(
+      stamp?.toLocal() ?? receivedAt ?? DateTime.now(),
+      canonicalLogLevel(level),
+      // A current daemon sends the bare message; only a legacy line (no
+      // counter) still carries the core's level / uptime prefixes.
+      seq == null ? normalizeFeedMessage(level, message) : message,
+      seq: seq,
+      source: source,
+    );
+  }
+
+  /// Appends [line]; [counted] = false keeps it out of [feedTotal] (a
+  /// history replacement, not lines that arrived).
+  void _appendFeed(FeedLine line, {bool counted = true}) {
+    feed.addLast(line);
+    if (counted) feedTotal++;
+    while (feed.length > feedCap) {
+      feed.removeFirst();
+    }
+    _markFeedDirty();
+  }
+
+  /// Schedules one coalesced [feedChanges] notification.
+  void _markFeedDirty() {
+    if (_feedTimer != null || _disposed) return;
+    _feedTimer = Timer(feedNotifyInterval, () {
+      _feedTimer = null;
+      if (!_disposed) _feedRev.value++;
+    });
+  }
+
+  /// Empties the Logs page view (and its dropped-lines counter). Local only:
+  /// the daemon's log files are untouched, and lines already cleared are not
+  /// brought back by a reconnect to the same daemon.
+  void clearFeed() {
+    feed.clear();
+    droppedLines = 0;
+    _feedTimer?.cancel();
+    _feedTimer = null;
+    _feedRev.value++;
   }
 
   /// Reads the daemon's update verdict, non-fatally: an old daemon answers
@@ -462,14 +836,6 @@ class DaemonSession extends ChangeNotifier {
     _updatingTimer = null;
   }
 
-  void _pushFeed(String level, String message) {
-    feed.addLast(
-        FeedLine(DateTime.now(), level, normalizeFeedMessage(level, message)));
-    while (feed.length > _feedCap) {
-      feed.removeFirst();
-    }
-  }
-
   Future<void> _pollStatus() async {
     if (_disposed) return;
     final gen = ++_statusGen;
@@ -524,6 +890,9 @@ class DaemonSession extends ChangeNotifier {
     _retry?.cancel();
     _poll?.cancel();
     _updatingTimer?.cancel();
+    _feedTimer?.cancel();
+    _feedRev.dispose();
+    _recordingLevel.dispose();
     super.dispose();
   }
 }

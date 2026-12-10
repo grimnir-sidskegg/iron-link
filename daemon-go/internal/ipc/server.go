@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"errors"
+	"io"
 	"net"
 
 	"ironlink/daemon/internal/api"
@@ -27,6 +28,10 @@ func (f HandlerFunc) Handle(req api.Request) api.Response { return f(req) }
 type Server struct {
 	handler Handler
 	hub     *Hub
+	// ErrorLog, when set, receives a request frame that could not be read
+	// (garbage, an oversized frame, a peer gone mid-frame) — never a clean
+	// close. It must not block; it may log (the hub never calls back here).
+	ErrorLog func(error)
 }
 
 // NewServer builds a Server dispatching control verbs to handler and streaming
@@ -56,7 +61,12 @@ func (s *Server) handleConn(conn net.Conn) {
 
 	var req api.Request
 	if err := ReadFrame(conn, &req); err != nil {
-		return // peer closed or sent garbage — nothing to reply to
+		// Peer closed or sent garbage — nothing to reply to. A clean close
+		// before any byte (a liveness probe) is not worth a line.
+		if s.ErrorLog != nil && !errors.Is(err, io.EOF) {
+			s.ErrorLog(err)
+		}
+		return
 	}
 
 	if req.Command == api.CmdSubscribe {
@@ -68,9 +78,10 @@ func (s *Server) handleConn(conn net.Conn) {
 }
 
 // stream sends the initial State snapshot, then every Hub event, until the
-// client disconnects.
+// client disconnects. Log lines and the other events arrive on separate
+// queues (see Hub); both are drained as they come.
 func (s *Server) stream(conn net.Conn) {
-	ch, cancel := s.hub.subscribe()
+	ch, logs, cancel := s.hub.subscribe()
 	defer cancel()
 
 	if err := WriteFrame(conn, s.hub.Snapshot()); err != nil {
@@ -93,6 +104,10 @@ func (s *Server) stream(conn net.Conn) {
 	for {
 		select {
 		case ev := <-ch:
+			if err := WriteFrame(conn, ev); err != nil {
+				return
+			}
+		case ev := <-logs:
 			if err := WriteFrame(conn, ev); err != nil {
 				return
 			}

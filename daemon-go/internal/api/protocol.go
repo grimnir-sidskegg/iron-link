@@ -99,6 +99,22 @@ const (
 	CmdCheckUpdate    = "check_update"
 	CmdDownloadUpdate = "download_update"
 	CmdApplyUpdate    = "apply_update"
+
+	// The log verbs. log_history returns the most recent recorded lines
+	// (the GUI's backlog on connect; the live tail rides the log event);
+	// log_files lists the daemon's log files and log_read returns one chunk
+	// of one of them (a client downloads the whole log chunk by chunk).
+	CmdLogHistory = "log_history"
+	CmdLogFiles   = "log_files"
+	CmdLogRead    = "log_read"
+)
+
+// Log verb bounds: log_history's default and maximum line count, and the
+// most data one log_read reply carries (cut at a line boundary).
+const (
+	LogHistoryDefault = 2000
+	LogHistoryMax     = 5000
+	LogReadMaxBytes   = 1 << 20
 )
 
 // Request is the flat union of all control verbs, tagged by Command.
@@ -165,6 +181,15 @@ type Request struct {
 	// govern; with both off the cached status comes back with
 	// transport "disabled").
 	Force bool `json:"force,omitempty"`
+
+	// log_history (optional): how many of the most recent lines to return
+	// (default LogHistoryDefault, capped at LogHistoryMax).
+	LogLimit *int `json:"log_limit,omitempty"`
+	// log_read (required): the file name exactly as log_files listed it.
+	LogFile *string `json:"log_file,omitempty"`
+	// log_read (optional, default 0): the byte offset to read from — the
+	// previous chunk's next_offset.
+	LogOffset *int64 `json:"log_offset,omitempty"`
 }
 
 // ---- Response --------------------------------------------------------------
@@ -196,7 +221,43 @@ const (
 	StatusAppTraffic    = "app_traffic"
 	StatusDoctorReport  = "doctor_report"
 	StatusUpdateStatus  = "update_status"
+	StatusLogHistory    = "log_history"
+	StatusLogFiles      = "log_files"
+	StatusLogChunk      = "log_chunk"
 )
+
+// LogLine is one recorded log line (log_history; the log event carries the
+// same fields). Seq increases by one per recorded line within a daemon run, so
+// a gap means lines the client missed (the hub drops for a lagging
+// subscriber). Ts is RFC 3339 UTC with millisecond precision; Level is
+// "error" / "warn" / "info" / "debug"; Source is "daemon" / "sing-box" /
+// "xray".
+type LogLine struct {
+	Seq     uint64 `json:"seq"`
+	Ts      string `json:"ts"`
+	Level   string `json:"level"`
+	Source  string `json:"source"`
+	Message string `json:"message"`
+}
+
+// LogFile is one daemon log file (log_files), oldest first. Names are stable
+// for a file's whole life: rotation starts a new file, it never renames one.
+type LogFile struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// LogChunk is one log_read reply: Data is the file's bytes from Offset up to
+// NextOffset (byte offsets; cut at a line break, never inside a UTF-8
+// character); EOF reports that NextOffset reached the file's size at the time
+// of the read (a current file keeps growing).
+type LogChunk struct {
+	Name       string `json:"name"`
+	Offset     int64  `json:"offset"`
+	NextOffset int64  `json:"next_offset"`
+	EOF        bool   `json:"eof"`
+	Data       string `json:"data"`
+}
 
 // NodeKindGroup is the NodeInfo.Kind value for a member group (an "Auto" node);
 // a dialable node leaves Kind "".
@@ -504,6 +565,13 @@ type Response struct {
 
 	// update_status (check_update / download_update / apply_update)
 	UpdateStatus *UpdateStatus `json:"update_status,omitempty"`
+
+	// log_history: the most recent lines, oldest first (omitted when none)
+	LogLines []LogLine `json:"log_lines,omitempty"`
+	// log_files: the log files, oldest first (omitted when none)
+	LogFiles []LogFile `json:"log_files,omitempty"`
+	// log_chunk (log_read)
+	LogChunk *LogChunk `json:"log_chunk,omitempty"`
 }
 
 // ---- Event -----------------------------------------------------------------
@@ -545,8 +613,12 @@ type Event struct {
 	Up   *uint64 `json:"up,omitempty"`
 	Down *uint64 `json:"down,omitempty"`
 
-	// log
-	Level string `json:"level,omitempty"`
+	// log: one recorded line — the LogLine fields. Seq/Ts/Source are absent
+	// from an older daemon's log event.
+	Seq    uint64 `json:"seq,omitempty"`
+	Ts     string `json:"ts,omitempty"`
+	Level  string `json:"level,omitempty"`
+	Source string `json:"source,omitempty"`
 
 	// log / core_error share Message
 	Message string `json:"message,omitempty"`

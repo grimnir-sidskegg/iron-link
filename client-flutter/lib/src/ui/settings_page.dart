@@ -62,7 +62,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _load() async {
     try {
+      final gen = widget.session.recordingLevelGen;
       final doc = await widget.client.getSettings();
+      widget.session.noteSettings(doc, fetchedAt: gen);
       if (!mounted) return;
       setState(() {
         _doc = doc;
@@ -128,6 +130,7 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _saving = true);
     try {
       final reply = await widget.client.setSettings(doc);
+      widget.session.noteSettings(reply.settings);
       if (!mounted) return;
       setState(() {
         _saving = false;

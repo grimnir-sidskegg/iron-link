@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"ironlink/daemon/internal/api"
 	"ironlink/daemon/internal/engine"
 	"ironlink/daemon/internal/ipc"
+	"ironlink/daemon/internal/logs"
 	"ironlink/daemon/internal/proxy"
 	"ironlink/daemon/internal/routing"
 	"ironlink/daemon/internal/store"
@@ -48,6 +48,9 @@ type manager struct {
 	store     *store.Store
 	hub       *ipc.Hub // set right after construction (hub's snapshot is m.Snapshot)
 	socksPort int      // TEST override of settings.socks_port (0 = settings)
+	// log is the daemon's one log stream (manager_logs.go): a memory-only
+	// logger from newManager, the file-backed one once run() installs it.
+	log *logs.Logger
 	// version is the daemon's build version (the package-level stamp, at least
 	// "dev"), carried on every status reply so clients can confirm what they
 	// talk to — e.g. after an update restart.
@@ -126,7 +129,9 @@ type manager struct {
 }
 
 func newManager(st *store.Store) *manager {
-	return &manager{store: st, version: version, subRetry: map[string]subscriptionRetry{}}
+	m := &manager{store: st, version: version, subRetry: map[string]subscriptionRetry{}}
+	m.setLogger(newMemoryLogger())
+	return m
 }
 
 // probeParams resolves the latency-probe endpoint and budget: settings,
@@ -141,14 +146,6 @@ func (m *manager) probeParams() (string, time.Duration) {
 		budget = m.probeTimeout
 	}
 	return url, budget
-}
-
-// logSink fans a sing-box log line into the event hub — Broadcast drops
-// for lagging subscribers, so the logging path never stalls.
-func (m *manager) logSink(level, message string) {
-	if m.hub != nil {
-		m.hub.Broadcast(api.Event{Event: api.EventLog, Level: level, Message: message})
-	}
 }
 
 // Handle dispatches one control verb (ipc.HandlerFunc).
@@ -169,13 +166,13 @@ func (m *manager) Handle(req api.Request) api.Response {
 	case api.CmdTrafficApps:
 		return m.trafficApps(req)
 	case api.CmdDoctor:
-		return m.doctor(req)
+		return m.logDoctorRun("doctor", m.doctor(req))
 	case api.CmdDoctorNodes:
-		return m.doctorNodes()
+		return m.logDoctorRun("doctor (all nodes)", m.doctorNodes())
 	case api.CmdNetworkReport:
-		return m.networkReport()
+		return m.logDoctorRun("network report", m.networkReport())
 	case api.CmdForwardingCheck:
-		return m.forwardingReport()
+		return m.logDoctorRun("forwarding check", m.forwardingReport())
 
 	// The G3 store verbs (manager_store.go).
 	case api.CmdListProfiles:
@@ -241,6 +238,14 @@ func (m *manager) Handle(req api.Request) api.Response {
 	case api.CmdApplyUpdate:
 		return m.applyUpdate()
 
+	// The log verbs (manager_logs.go).
+	case api.CmdLogHistory:
+		return m.logHistory(req)
+	case api.CmdLogFiles:
+		return m.logFiles()
+	case api.CmdLogRead:
+		return m.logRead(req)
+
 	default:
 		return errResp("unimplemented verb: " + req.Command)
 	}
@@ -258,6 +263,7 @@ func errResp(msg string) api.Response {
 func (m *manager) activate(req api.Request) api.Response {
 	prep, err := m.prepareActivation(req)
 	if err != nil {
+		m.log.Warnf("activate: %v", err)
 		return errResp(err.Error())
 	}
 	m.mu.Lock()
@@ -327,7 +333,7 @@ func (m *manager) prepareActivation(req api.Request) (activation, error) {
 		routingCfg = prof.ActiveRouting()
 	}
 
-	plan, warnings, err := buildPlan(prof, node, routingCfg)
+	plan, warnings, err := buildPlanLogged(m.log, prof, node, routingCfg)
 	if err != nil {
 		return prep, err
 	}
@@ -392,8 +398,9 @@ func (m *manager) startActivationLocked(prep activation) api.Response {
 		m.active, m.routing, m.routingWarnings = nil, nil, nil
 	}
 
-	sess, err := engine.StartWithOptions(prep.sbCfg, prep.xrayCfg, engine.StartOptions{LogSink: m.logSink})
+	sess, err := engine.StartWithOptions(prep.sbCfg, prep.xrayCfg, engine.StartOptions{Logger: m.log})
 	if err != nil {
+		m.log.Errorf("activate: profile %q node %q failed to start: %v", prep.profileName, prep.nodeName, err)
 		m.broadcastStateLocked()
 		return errResp("start session: " + err.Error())
 	}
@@ -415,10 +422,11 @@ func (m *manager) startActivationLocked(prep activation) api.Response {
 	m.plan = prep.plan
 	m.routing, m.routingWarnings = prep.routing, prep.warnings
 	for _, w := range prep.warnings {
-		fmt.Fprintln(os.Stderr, "iron-link-daemon: warn:", w)
-		m.logSink("warn", w)
+		m.log.Warnf("%s", w)
 	}
 	m.activations++
+	m.log.Infof("activate: profile %q node %q mode %s core %s (session #%d)",
+		prep.profileName, prep.nodeName, modeName(prep.tun), activationCores(prep.plan, prep.nodeID), m.activations)
 	m.startedAt = time.Now()
 	profileName, nodeName, nodeID := prep.profileName, prep.nodeName, prep.nodeID
 	m.active = &api.PersistedEntry{
@@ -495,6 +503,10 @@ func (m *manager) broadcastLiveChange(sess *engine.Session, lastLive *string) {
 		return
 	}
 	*lastLive = cur
+	if g, ok := m.activeGroupLocked(); ok && cur != "" {
+		name, _ := m.plan.DisplayNameForTag(cur)
+		m.log.Infof("auto group %q: live node now %q", g, name)
+	}
 	if m.hub != nil && m.hub.SubscriberCount() > 0 {
 		m.hub.Broadcast(m.stateEventLocked())
 	}
@@ -514,7 +526,7 @@ func (m *manager) stopTrafficLocked() {
 // succeeded. Callers hold mu and a non-nil active.
 func (m *manager) saveLastSessionLocked() {
 	if err := m.store.SaveLastSession(*m.active); err != nil {
-		fmt.Fprintln(os.Stderr, "iron-link-daemon: persist last session:", err)
+		m.log.Warnf("persist last session: %v", err)
 	}
 }
 
@@ -530,6 +542,12 @@ func (m *manager) saveLastSessionLocked() {
 // routing target the plan cannot resolve falls back to the selector; the
 // returned warnings name each one.
 func buildPlan(prof *store.Profile, active *store.Node, rc *routing.Config) (engine.SessionPlan, []string, error) {
+	return buildPlanLogged(nil, prof, active, rc)
+}
+
+// buildPlanLogged is buildPlan with its notes (a skipped node, a group member
+// that no longer resolves) recorded on lg; nil drops them.
+func buildPlanLogged(lg *logs.Logger, prof *store.Profile, active *store.Node, rc *routing.Config) (engine.SessionPlan, []string, error) {
 	plan := engine.SessionPlan{Routing: rc}
 	// Selector member tags are the stable node UUIDs (DisplayName may collide),
 	// so the active default is addressed by id too.
@@ -566,7 +584,7 @@ func buildPlan(prof *store.Profile, active *store.Node, rc *routing.Config) (eng
 			if isActive {
 				return plan, nil, fmt.Errorf("active node %q: %w", n.DisplayName(), xerr)
 			}
-			fmt.Fprintf(os.Stderr, "iron-link-daemon: skipping xray node %q: %v\n", n.DisplayName(), xerr)
+			lg.Warnf("plan: skipping xray node %q: %v", n.DisplayName(), xerr)
 			continue
 		}
 		if isActive { // the active xray node is the instance's default (element 0)
@@ -609,7 +627,7 @@ func buildPlan(prof *store.Profile, active *store.Node, rc *routing.Config) (eng
 	lowered := make([]engine.GroupPlan, 0, len(groups))
 	for _, g := range groups {
 		var members []string
-		for _, id := range resolveGroupMemberIDs(prof, g) {
+		for _, id := range resolveGroupMemberIDs(lg, prof, g) {
 			if plan.IsMember(id) {
 				members = append(members, id)
 			}
@@ -670,6 +688,7 @@ func (m *manager) stop(req api.Request) api.Response {
 	if m.sess == nil {
 		return api.Response{Status: api.StatusIdle, Message: "nothing is running"}
 	}
+	m.log.Infof("stop: %s core %s (session #%d)", describeActive(m.active), m.activeCoresLocked(), m.activations)
 	m.stopTrafficLocked()
 	err := m.sess.Close()
 	m.sess = nil
@@ -678,10 +697,11 @@ func (m *manager) stop(req api.Request) api.Response {
 	// An EXPLICIT stop is user intent — the next daemon start must not
 	// restore (unlike shutdown, which keeps the record).
 	if err := m.store.ClearLastSession(); err != nil {
-		fmt.Fprintln(os.Stderr, "iron-link-daemon: clear last session:", err)
+		m.log.Warnf("clear last session: %v", err)
 	}
 	m.broadcastStateLocked()
 	if err != nil {
+		m.log.Errorf("stop session: %v", err)
 		return errResp("stop session: " + err.Error())
 	}
 	return api.Response{Status: api.StatusStopped}
@@ -695,6 +715,8 @@ func (m *manager) stop(req api.Request) api.Response {
 func (m *manager) shutdown() {
 	m.mu.Lock()
 	if m.sess != nil {
+		m.log.Forcef(logs.LevelInfo, "shutdown: closing the session %s core %s (session #%d); it is restored at the next start",
+			describeActive(m.active), m.activeCoresLocked(), m.activations)
 		m.stopTrafficLocked()
 		m.sess.Close()
 		m.sess = nil
@@ -903,15 +925,16 @@ const tcpDiagnoseSlack = 6 * time.Second
 // idle.
 func (m *manager) restoreLastSession() {
 	if s, err := m.store.LoadSettings(); err == nil && !s.RestoreOnStart {
-		fmt.Fprintln(os.Stderr, "iron-link-daemon: session restore disabled by settings")
+		m.log.Infof("session restore: disabled by settings")
 		return
 	}
 	context, err := m.store.LoadLastSession()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "iron-link-daemon: load last session:", err)
+		m.log.Warnf("session restore: load last session: %v", err)
 		return
 	}
 	if context == nil {
+		m.log.Infof("session restore: no previous session")
 		return
 	}
 	// By id, then by name (as sessionReconnectLocked): an older record carries
@@ -930,10 +953,10 @@ func (m *manager) restoreLastSession() {
 		Tun:     &context.Tun,
 	})
 	if resp.Status != api.StatusActivated {
-		fmt.Fprintln(os.Stderr, "iron-link-daemon: session restore failed:", resp.Message)
+		m.log.Errorf("session restore: failed: %s", resp.Message)
 		return
 	}
-	fmt.Fprintln(os.Stderr, "iron-link-daemon: previous session restored")
+	m.log.Infof("session restore: previous session restored")
 }
 
 func (m *manager) status() api.Response {
@@ -1018,6 +1041,8 @@ func (m *manager) switchNode(req api.Request) api.Response {
 		// The switch is part of the activation intent: a restore must come
 		// back to the node the user switched to — by its id, not its name.
 		name, _ := m.plan.DisplayNameForTag(tag)
+		m.log.Infof("switch: profile %q node %q -> %q mode %s core %s (live, session #%d)",
+			derefOr(m.active.Profile, ""), derefOr(m.active.Node, "?"), name, modeName(m.active.Tun), activationCores(m.plan, tag), m.activations)
 		m.active.Node, m.active.NodeID = &name, &tag
 		m.saveLastSessionLocked()
 		m.broadcastStateLocked()
@@ -1042,6 +1067,8 @@ func (m *manager) switchNode(req api.Request) api.Response {
 	defer m.mu.Unlock()
 	if m.active != nil && m.active.Node != nil {
 		ref = *m.active.Node // reply with the display name, not the id
+		m.log.Infof("switch: profile %q node -> %q mode %s core %s (re-activation, session #%d)",
+			derefOr(m.active.Profile, ""), ref, modeName(m.active.Tun), m.activeCoresLocked(), m.activations)
 	}
 	return api.Response{Status: api.StatusSwitched, Node: ref}
 }

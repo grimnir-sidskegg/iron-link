@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 
 	box "github.com/sagernet/sing-box"
+
+	"ironlink/daemon/internal/logs"
 )
 
 // Session is a running data plane: a started sing-box (TUN + routing) plus the
@@ -22,9 +24,9 @@ type Session struct {
 
 // StartOptions are the per-session instrumentation hooks (§6).
 type StartOptions struct {
-	// LogSink receives every sing-box log line (level + message). Must be
-	// cheap and non-blocking; nil = lines stay on the box's own output.
-	LogSink LogSink
+	// Logger receives the session's sing-box log lines (its level gate
+	// filters them); nil = the lines are dropped.
+	Logger *logs.Logger
 }
 
 // Start builds the xray instance and the sing-box from their configs, wires the
@@ -41,7 +43,7 @@ func Start(singBoxCfg, xrayCfg []byte) (*Session, error) {
 
 // StartWithOptions is Start with the §6 instrumentation hooks attached: the
 // session's traffic counter is appended to the box router (every routed
-// connection counted in-process), and opts.LogSink taps the box's log output.
+// connection counted in-process), and opts.Logger receives the box's log lines.
 func StartWithOptions(singBoxCfg, xrayCfg []byte, opts StartOptions) (*Session, error) {
 	xinst, err := BuildXray(xrayCfg)
 	if err != nil {
@@ -51,7 +53,7 @@ func StartWithOptions(singBoxCfg, xrayCfg []byte, opts StartOptions) (*Session, 
 	// engine-agnostic — future engines append their own backends here.
 	backends := []Backend{newXrayBackend(xinst)}
 	s := &Session{backends: backends}
-	b, err := BuildBox(singBoxCfg, backends, opts.LogSink)
+	b, err := BuildBox(singBoxCfg, backends, opts.Logger)
 	if err != nil {
 		_ = closeBackends(backends)
 		return nil, fmt.Errorf("build sing-box: %w", err)

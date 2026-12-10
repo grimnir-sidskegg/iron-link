@@ -24,7 +24,15 @@ auto-start **service** (LocalSystem, no console window, no per-launch UAC,
 survives reboot). Manage it with `services.msc` or
 `iron-link-daemon.exe stop|start|uninstall`.
 
+## Logs
+
+The service writes its log to `%ProgramData%\iron-link\logs`
+(`daemon-*.log`, rotated at 5 MB, the last four kept; `crash.log` holds only
+crashes). The folder is readable by Administrators only, since the log records
+the visited domains; the app shows the log and saves a copy of it through the
+daemon.
+
 ## Uninstall
 
 `iron-link-daemon.exe uninstall` deregisters the service. Delete
-`%APPDATA%\iron-link` for a clean slate.
+`%APPDATA%\iron-link` (and `%ProgramData%\iron-link\logs`) for a clean slate.

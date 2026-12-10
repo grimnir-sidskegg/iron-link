@@ -375,4 +375,23 @@ class DaemonClient {
   Future<UpdateStatus> applyUpdate() async =>
       (await _expect<UpdateStatusResponse>(const ApplyUpdateRequest()))
           .updateStatus;
+
+  /// `log_history` — the daemon's in-memory log tail, oldest → newest, at
+  /// most [limit] lines (null = the daemon's default). An old daemon answers
+  /// `error` ("unimplemented verb"), surfaced as [DaemonError].
+  Future<List<LogLine>> logHistory({int? limit}) async =>
+      (await _expect<LogHistoryResponse>(LogHistoryRequest(limit: limit)))
+          .lines;
+
+  /// `log_files` — the rotated log files on the daemon's disk, oldest →
+  /// newest.
+  Future<List<LogFileInfo>> logFiles() async =>
+      (await _expect<LogFilesResponse>(const LogFilesRequest())).files;
+
+  /// `log_read` — one slice of log file [file] from byte [offset]; continue
+  /// from the reply's `nextOffset` until `eof`. A file rotated away meanwhile
+  /// answers `error` ([DaemonError]).
+  Future<LogChunk> logRead(String file, {int offset = 0}) async =>
+      (await _expect<LogChunkResponse>(LogReadRequest(file, offset: offset)))
+          .chunk;
 }

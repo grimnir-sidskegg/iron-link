@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 
 	"ironlink/daemon/internal/proxy"
 )
@@ -30,16 +29,6 @@ const singleNodeTag = "proxy"
 type xrayClientNode struct {
 	ID      string
 	Profile proxy.Profile
-}
-
-// xrayLogLevel is the embedded xray instance's log level. Default "warning"
-// (quiet); set IRON_LINK_XRAY_LOGLEVEL=debug to make xray log every dial — used
-// to diagnose the data path (e.g. whether xray reaches the node under TUN).
-func xrayLogLevel() string {
-	if lvl := os.Getenv("IRON_LINK_XRAY_LOGLEVEL"); lvl != "" {
-		return lvl
-	}
-	return "warning"
 }
 
 // CompileXrayClient builds the xray client config for one node: the node's xray
@@ -124,7 +113,7 @@ func compileXrayClientNodes(nodes []xrayClientNode, stubListen string) ([]byte, 
 	})
 
 	cfg := map[string]any{
-		"log": map[string]any{"loglevel": xrayLogLevel()},
+		"log": map[string]any{"loglevel": XrayLogLevel},
 		"dns": map[string]any{
 			"queryStrategy": "UseIPv4",
 			"servers":       []any{"1.1.1.1", "8.8.8.8"},

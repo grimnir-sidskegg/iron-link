@@ -58,7 +58,16 @@ service: the daemon is still started by hand as above. In this no-root mode
 DNS configuration through systemd-resolved may ask for authentication on
 activation — running the daemon under `sudo` avoids that.
 
+## Logs
+
+The daemon writes its log to `/var/log/iron-link` when it runs as root
+(`daemon-*.log`, rotated at 5 MB, the last four kept; readable by root and the
+`iron-link` group only, since it records the visited domains). A daemon run
+without root falls back to `~/.local/state/iron-link/logs`. As a service the
+same lines also reach the journal (`journalctl -u iron-link`). The app shows
+the log and saves a copy of it through the daemon.
+
 ## Uninstall
 
 `./install.sh --uninstall` removes the daemon from `BIN_DIR`. Delete
-`~/.config/iron-link` for a clean slate.
+`~/.config/iron-link` (and `/var/log/iron-link`) for a clean slate.

@@ -70,16 +70,39 @@ final class TrafficEvent extends Event {
   final int down;
 }
 
-/// `log` — one sing-box log line via the in-process tap.
+/// `log` — one line of the daemon's unified log (daemon + both cores), at or
+/// above the configured log level. A daemon predating the unified log sends
+/// only [level] (spelled "warning" for warn) and [message]: [seq] is then
+/// null and [ts] / [source] empty.
 final class LogEvent extends Event {
-  const LogEvent({this.level = '', this.message = ''});
+  const LogEvent(
+      {this.seq,
+      this.ts = '',
+      this.level = '',
+      this.source = '',
+      this.message = ''});
 
   LogEvent.fromJson(Map<String, Object?> json)
-      : level = _str(json['level']),
+      : seq = _intOpt(json['seq']),
+        ts = _str(json['ts']),
+        level = _str(json['level']),
+        source = _str(json['source']),
         message = _str(json['message']);
 
+  /// The daemon's per-process line counter; a gap between consecutive
+  /// events means the hub dropped lines for this subscriber.
+  final int? seq;
+
+  /// RFC 3339 UTC with milliseconds; "" from an older daemon.
+  final String ts;
   final String level;
+
+  /// "daemon" | "sing-box" | "xray"; "" from an older daemon.
+  final String source;
   final String message;
+
+  /// [ts] parsed (UTC); null when absent or malformed.
+  DateTime? get time => ts.isEmpty ? null : DateTime.tryParse(ts);
 }
 
 /// `subscription_updated` — a refresh landed; zero counts (and the format,

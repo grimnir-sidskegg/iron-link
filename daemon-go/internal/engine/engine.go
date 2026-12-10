@@ -18,6 +18,8 @@ import (
 	xcore "github.com/xtls/xray-core/core"
 	xserial "github.com/xtls/xray-core/infra/conf/serial"
 	_ "github.com/xtls/xray-core/main/distro/all" // register xray's protocols/transports
+
+	"ironlink/daemon/internal/logs"
 )
 
 // backendOptions carries a backend outbound's options as declared in the
@@ -35,6 +37,17 @@ type backendOptions struct {
 // test_latency sweep would race on it.
 var xrayNewMu sync.Mutex
 
+// newXrayInstance constructs (never starts) an xray instance under xrayNewMu
+// and re-registers the daemon-wide log handler the construction displaced
+// (logging.go) — every core.New in the daemon goes through here.
+func newXrayInstance(c *xcore.Config) (*xcore.Instance, error) {
+	xrayNewMu.Lock()
+	defer xrayNewMu.Unlock()
+	inst, err := xcore.New(c)
+	registerXrayHandler()
+	return inst, err
+}
+
 // BuildXray builds and STARTS an xray instance from a JSON config. The caller
 // owns it and must Close it. (Ported from the spike.)
 func BuildXray(cfg []byte) (*xcore.Instance, error) {
@@ -42,9 +55,7 @@ func BuildXray(cfg []byte) (*xcore.Instance, error) {
 	if err != nil {
 		return nil, err
 	}
-	xrayNewMu.Lock()
-	inst, err := xcore.New(c)
-	xrayNewMu.Unlock()
+	inst, err := newXrayInstance(c)
 	if err != nil {
 		return nil, err
 	}
@@ -59,14 +70,15 @@ func BuildXray(cfg []byte) (*xcore.Instance, error) {
 // outbound constructor per backend (keyed by backend.Type()) so each member
 // outbound's Dial/Listen delegates to its backend, resolving the node id from
 // the outbound's own options — no single instance is captured, so one backend
-// can host many nodes. A non-nil logSink taps the box's log output (§6) via the
-// PlatformLogWriter hook — lines still reach the box's own output too.
+// can host many nodes. A non-nil lg receives the box's log lines (§6) via the
+// PlatformLogWriter hook (logging.go); the compiled configs keep the box's own
+// console output silent (SingBoxLogLevel).
 //
 // It does NOT Start the returned box — construction opens no TUN device, so this
 // needs no root. The caller Starts it (root / CAP_NET_ADMIN) to open the TUN and
 // begin routing. Build the daemon with `-tags "with_gvisor,with_utls,with_clash_api,with_quic"` for the
 // gvisor TUN stack used by the configs here (and the QUIC outbounds).
-func BuildBox(singBoxCfg []byte, backends []Backend, logSink LogSink) (*box.Box, error) {
+func BuildBox(singBoxCfg []byte, backends []Backend, lg *logs.Logger) (*box.Box, error) {
 	outReg := include.OutboundRegistry()
 	for _, be := range backends {
 		be := be // capture per iteration, not a shared loop variable
@@ -90,8 +102,8 @@ func BuildBox(singBoxCfg []byte, backends []Backend, logSink LogSink) (*box.Box,
 	boxOptions := box.Options{Context: ctx, Options: options}
 	// The platform-writer hook needs the with_clash_api build (see
 	// logtap_clash.go); without it the sink silently degrades.
-	if logSink != nil && logSinkSupported() {
-		boxOptions.PlatformLogWriter = sinkWriter{sink: logSink}
+	if lg != nil && logSinkSupported() {
+		boxOptions.PlatformLogWriter = sinkWriter{lg: lg}
 	}
 	return box.New(boxOptions)
 }

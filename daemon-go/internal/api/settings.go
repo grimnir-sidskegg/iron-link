@@ -14,8 +14,10 @@ import "encoding/json"
 // flags) take effect at the NEXT activation — `set_settings` replies with
 // `needs_reactivation` when a session is running and one of them changed.
 type Settings struct {
-	// LogLevel: "error" / "warn" / "info" / "debug" — both cores' log
-	// config and the GUI log feed.
+	// LogLevel: "error" / "warn" / "info" / "debug" — the daemon's one log
+	// gate: daemon, sing-box and xray lines below it are not recorded at all
+	// (not in the files, the history, the live events). Applies live — no
+	// re-activation.
 	LogLevel string `json:"log_level"`
 	// IPVersion: "v4" / "v6" / "both" — which addresses the TUN interface
 	// carries. The DNS resolution strategy is a SEPARATE knob (dns.strategy);

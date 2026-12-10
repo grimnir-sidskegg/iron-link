@@ -9,6 +9,7 @@ import (
 
 	"ironlink/daemon/internal/api"
 	"ironlink/daemon/internal/engine"
+	"ironlink/daemon/internal/logs"
 )
 
 func (m *manager) getSettings() api.Response {
@@ -38,14 +39,28 @@ func (m *manager) setSettings(req api.Request) api.Response {
 	if m.sess != nil && engineRelevantChanged(old, *req.Settings) {
 		resp.NeedsReactivation = true
 	}
+	// The change is always recorded (forced past the gate, whatever the old
+	// or new level — it may be the gate itself moving); then the gate moves,
+	// live, no re-activation (store validation guarantees a known name).
+	if changed := settingsChangeSummary(old, *req.Settings); changed != "" {
+		suffix := ""
+		if resp.NeedsReactivation {
+			suffix = " (applies at the next activation)"
+		}
+		m.log.Forcef(logs.LevelInfo, "settings changed: %s%s", changed, suffix)
+	}
+	if lvl, err := logs.ParseLevel(req.Settings.LogLevel); err == nil {
+		m.log.SetLevel(lvl)
+	}
 	return resp
 }
 
 // engineRelevantChanged reports whether a field that is compiled into the
-// running session differs. RestoreOnStart, the subscription UA, the probe
-// settings, and the update-check flags apply live — they are neutralized
-// before comparing.
+// running session differs. The log level, RestoreOnStart, the subscription
+// UA, the probe settings, and the update-check flags apply live — they are
+// neutralized before comparing.
 func engineRelevantChanged(a, b api.Settings) bool {
+	a.LogLevel, b.LogLevel = "", ""
 	a.RestoreOnStart, b.RestoreOnStart = false, false
 	a.SubscriptionUserAgent, b.SubscriptionUserAgent = "", ""
 	a.LatencyProbe, b.LatencyProbe = api.ProbeSettings{}, api.ProbeSettings{}
@@ -79,7 +94,6 @@ func tunablesFromSettings(s api.Settings) engine.Tunables {
 		lanBypass = append(lanBypass, s.LanBypass.CIDRs...)
 	}
 	return engine.Tunables{
-		LogLevel:     s.LogLevel,
 		IPVersion:    s.IPVersion,
 		DNSStrategy:  s.DNS.Strategy,
 		DNS:          dns,

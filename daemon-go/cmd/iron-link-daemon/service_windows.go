@@ -9,9 +9,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
-	"path/filepath"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -62,25 +60,24 @@ func handleServiceCommand(args []string) error {
 	}
 }
 
-// runService runs under the SCM. A service has no console, so the daemon's
-// status/log output goes to <config-dir>\daemon.log (install pointed
-// IRON_LINK_CONFIG_DIR at the user's profile). Panics and anything else
-// written to stderr go there too: os.Stderr covers Go code, but the runtime
-// prints fatal errors through GetStdHandle(STD_ERROR_HANDLE), so the handle
-// itself is redirected too. The file is never closed: os.Stderr
-// points at it until the process exits, and main reports svc.Run's error
-// through os.Stderr after this function returns.
+// runService runs under the SCM. A service has no console: the daemon's lines
+// go to the rotating files of the log dir (run opens the logger, with no
+// tee). What bypasses the logger — Go runtime fatal errors, printed through
+// GetStdHandle(STD_ERROR_HANDLE), and anything written to os.Stderr — goes to
+// crash.log in the protected system log dir, so both os.Stderr and the handle
+// itself are redirected. The SYSTEM service no longer writes into the user's
+// config dir. The file is never closed: os.Stderr points at it until the
+// process exits, and main reports svc.Run's error through os.Stderr after
+// this function returns.
 func runService() error {
-	var logw io.Writer = os.Stderr
-	if f := serviceLog(); f != nil {
-		logw = f
+	if f := openCrashLog(); f != nil {
 		os.Stderr = f
 		_ = windows.SetStdHandle(windows.STD_ERROR_HANDLE, windows.Handle(f.Fd()))
 	}
-	return svc.Run(serviceName, &ironLinkService{logw: logw})
+	return svc.Run(serviceName, &ironLinkService{})
 }
 
-type ironLinkService struct{ logw io.Writer }
+type ironLinkService struct{}
 
 // Execute is the SCM handler: start the daemon core, report Running, and run it
 // until the SCM sends Stop/Shutdown (which cancels the context and lets run()
@@ -91,7 +88,7 @@ func (s *ironLinkService) Execute(_ []string, r <-chan svc.ChangeRequest, change
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	errc := make(chan error, 1)
-	go func() { errc <- run(ctx, s.logw) }()
+	go func() { errc <- run(ctx, nil) }()
 
 	changes <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	for {
@@ -107,27 +104,16 @@ func (s *ironLinkService) Execute(_ []string, r <-chan svc.ChangeRequest, change
 				return false, 0
 			}
 		case err := <-errc:
-			// run() exited on its own (e.g. the listener failed).
+			// run() exited on its own (e.g. the listener failed); it logged
+			// the error. The crash capture gets it too, for a daemon whose
+			// log dir was unusable.
 			if err != nil {
-				fmt.Fprintln(s.logw, "iron-link-daemon: service exited:", err)
+				fmt.Fprintln(os.Stderr, "iron-link-daemon: service exited:", err)
 				return false, 1
 			}
 			return false, 0
 		}
 	}
-}
-
-// serviceLog opens <config-dir>\daemon.log for appending. It returns nil when
-// the directory or the file cannot be opened; the caller then keeps stderr.
-func serviceLog() *os.File {
-	dir, err := store.DefaultDir()
-	if err != nil {
-		return nil
-	}
-	_ = os.MkdirAll(dir, 0o755)
-	f, _ := os.OpenFile(filepath.Join(dir, "daemon.log"),
-		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	return f
 }
 
 // installService registers the auto-start service. configDir (default: the

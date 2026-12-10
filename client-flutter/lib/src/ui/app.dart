@@ -122,7 +122,10 @@ class _ShellState extends State<_Shell> {
       _Tab.home => HomePage(client: widget.client, session: widget.session),
       _Tab.routing =>
         RoutingPage(client: widget.client, session: widget.session),
-      _Tab.logs => LogsPage(session: widget.session),
+      _Tab.logs => LogsPage(
+          session: widget.session,
+          onOpenSettings: () =>
+              setState(() => _page = _Tab.settings.index)),
       _Tab.traffic =>
         TrafficPage(client: widget.client, session: widget.session),
       _Tab.doctor => DoctorPage(client: widget.client),

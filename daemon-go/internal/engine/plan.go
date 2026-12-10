@@ -363,7 +363,7 @@ func PlanTUNConfigs(p SessionPlan, tunName string) (singBox, xray []byte, err er
 		return nil, nil, err
 	}
 	cfg := map[string]any{
-		"log":       map[string]any{"level": t.LogLevel},
+		"log":       map[string]any{"level": SingBoxLogLevel},
 		"dns":       dns,
 		"inbounds":  []any{inbound},
 		"outbounds": outbounds,
@@ -464,7 +464,7 @@ func PlanSocksConfigs(p SessionPlan, host string, port int) (singBox, xray []byt
 		return nil, nil, err
 	}
 	cfg := map[string]any{
-		"log": map[string]any{"level": t.LogLevel},
+		"log": map[string]any{"level": SingBoxLogLevel},
 		"dns": dns,
 		"inbounds": []any{map[string]any{
 			"type": "socks", "tag": "socks-in", "listen": host, "listen_port": port,
@@ -494,10 +494,10 @@ func (p *SessionPlan) xrayConfig(stubListen string) ([]byte, error) {
 		return compileXrayClientNodes(nodes, stubListen)
 	}
 	return []byte(fmt.Sprintf(`{
-      "log": {"loglevel":"warning"},
+      "log": {"loglevel":%q},
       "inbounds": [{"listen":%q,"protocol":"socks","settings":{"udp":false}}],
       "outbounds": [{"protocol":"freedom","tag":"direct","streamSettings":{"sockopt":{"mark":%d}}}]
-    }`, stubListen, AutoRedirectOutputMark)), nil
+    }`, XrayLogLevel, stubListen, AutoRedirectOutputMark)), nil
 }
 
 // SelectOutbound live-switches the running selector to the member named tag —

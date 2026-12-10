@@ -16,9 +16,10 @@ import (
 	"os/signal"
 	"runtime/debug"
 	"syscall"
-	"time"
 
+	"ironlink/daemon/internal/engine"
 	"ironlink/daemon/internal/ipc"
+	"ironlink/daemon/internal/logs"
 	"ironlink/daemon/internal/store"
 )
 
@@ -53,8 +54,11 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, os.Stderr); err != nil {
-		fmt.Fprintln(os.Stderr, "iron-link-daemon:", err)
+	tee := stderrTee()
+	if err := run(ctx, tee); err != nil {
+		if tee == nil { // a terminal/journal already got the logged line
+			fmt.Fprintln(os.Stderr, "iron-link-daemon:", err)
+		}
 		os.Exit(1)
 	}
 }
@@ -81,33 +85,67 @@ func versionString() string {
 	return "iron-link-daemon " + v
 }
 
-// run is the daemon core: open the store, listen on the control endpoint, and
-// serve until ctx is cancelled (a signal interactively, or the SCM Stop as a
-// service), then shut the session down. Status lines go to logw (stderr in the
-// foreground, a log file under the config dir as a service — a service has no
-// console).
-func run(ctx context.Context, logw io.Writer) error {
+// run is the daemon core: open the logger and the store, listen on the
+// control endpoint, and serve until ctx is cancelled (a signal interactively,
+// or the SCM Stop as a service), then shut the session down. Every status
+// line goes through the daemon logger (files + history + live events); tee,
+// when non-nil, echoes them (a terminal or the journal — never a redirected
+// service stderr). A fatal error is logged before it is returned.
+func run(ctx context.Context, tee io.Writer) error {
+	lg, logNote := openDaemonLogger(tee)
+	defer lg.Close()
+	engine.SetLogger(lg)
+	defer engine.SetLogger(nil)
+	fail := func(what string, err error) error {
+		lg.Errorf("%s: %v", what, err)
+		return err
+	}
+	logDir := lg.Dir()
+	if logDir == "" {
+		logDir = "(memory only)"
+	}
+	// The lifecycle lines are forced past the gate: a log must always say
+	// which build ran, where, and when it stopped. The build line comes
+	// before anything that can fail, so a failed start still names the build.
+	lg.Forcef(logs.LevelInfo, "%s starting (%s, build tags %s, log dir %s)",
+		versionString(), platform(), buildTags(), logDir)
+	if logNote != "" {
+		// A log-location fallback is a lifecycle fact: recorded at any level.
+		lg.Forcef(logs.LevelWarn, "%s", logNote)
+	}
+
 	st, err := store.Open()
 	if err != nil {
-		return err
+		return fail("open store", err)
+	}
+	if s, err := st.LoadSettings(); err == nil {
+		if lvl, err := logs.ParseLevel(s.LogLevel); err == nil {
+			lg.SetLevel(lvl)
+		}
 	}
 	addr := ipc.DefaultAddr()
 	l, err := ipc.Listen(addr)
 	if err != nil {
-		return err
+		return fail("listen at "+addr, err)
 	}
 	defer l.Close()
 
 	m := newManager(st)
-	m.applyUpdateURLOverride(os.Getenv, logw)
+	m.setLogger(lg)
+	m.applyUpdateURLOverride(os.Getenv)
 	hub := ipc.NewHub(m.Snapshot)
 	m.hub = hub
 	srv := ipc.NewServer(ipc.HandlerFunc(m.Handle), hub)
+	// A request frame that could not be read: a client bug or a stray
+	// connection, worth a debug line (never logged from the hub — no loop).
+	srv.ErrorLog = func(err error) { lg.Debugf("ipc: unreadable request: %v", err) }
 
+	// Logged before Serve starts: no set_settings can run yet, so the level
+	// shown is the one in effect and the line precedes any change line.
+	lg.Forcef(logs.LevelInfo, "listening at %s (config dir %s, log level %s)",
+		addr, st.Dir(), lg.Level())
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(l) }()
-	fmt.Fprintf(logw, "%s listening at %s (%s)\n",
-		versionString(), addr, time.Now().UTC().Format(time.RFC3339))
 
 	// Restore the previous session (best-effort, async — activation can take
 	// seconds and must not block the control plane).
@@ -124,10 +162,10 @@ func run(ctx context.Context, logw io.Writer) error {
 		// Graceful shutdown: deferred l.Close() unblocks Serve; a running
 		// session must not outlive the daemon (it holds the TUN/auto_route)
 		// but the last-session record SURVIVES so the next start restores it.
-		fmt.Fprintf(logw, "iron-link-daemon stopping (%s)\n", time.Now().UTC().Format(time.RFC3339))
+		lg.Forcef(logs.LevelInfo, "iron-link-daemon stopping (shutdown requested)")
 		m.shutdown()
 		return nil
 	case err := <-errc:
-		return err
+		return fail("serve", err)
 	}
 }

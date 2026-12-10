@@ -1,0 +1,7 @@
+{
+  "status": "log_files",
+  "log_files": [
+    {"name": "daemon-20261209T081200Z.log", "size": 5242712},
+    {"name": "daemon-20261210T101500Z.log", "size": 183204}
+  ]
+}

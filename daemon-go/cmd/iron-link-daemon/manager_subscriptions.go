@@ -235,7 +235,9 @@ func (m *manager) landSubscriptionFetch(profileName string, fr subscription.Fetc
 	case res.Err != "":
 		m.logSink("warn", fmt.Sprintf("subscription %q: refresh failed: %s; next attempt in %s", res.Name, res.Err, retry.delay))
 	default:
-		m.logSink("info", fmt.Sprintf("subscription %q: refreshed, %d nodes (+%d -%d)", res.Name, res.Count, res.Added, res.Removed))
+		// The one record of a background refresh (the client no longer
+		// renders subscription_updated as a feed line of its own).
+		m.logSink("info", fmt.Sprintf("subscription %q: refreshed, %d nodes (+%d -%d), format %s (automatic)", res.Name, res.Count, res.Added, res.Removed, res.Format))
 	}
 	if reconnect != nil {
 		m.reconnectSession(*reconnect)
@@ -282,7 +284,7 @@ func (m *manager) sessionReconnectLocked(profileName string, p *store.Profile, c
 	if base == nil {
 		base = current
 	}
-	fresh, _, err := buildPlan(p, base, m.routing)
+	fresh, _, err := buildPlanLogged(m.log, p, base, m.routing)
 	if err != nil {
 		m.logSink("warn", fmt.Sprintf("%s: %v; the running session is kept as it is", cause, err))
 		return nil

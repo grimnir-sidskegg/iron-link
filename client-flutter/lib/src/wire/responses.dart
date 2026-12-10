@@ -32,6 +32,9 @@ sealed class Response {
         'doctor_report' => DoctorReportResponse.fromJson(json),
         'settings' => SettingsResponse.fromJson(json),
         'update_status' => UpdateStatusResponse.fromJson(json),
+        'log_history' => LogHistoryResponse.fromJson(json),
+        'log_files' => LogFilesResponse.fromJson(json),
+        'log_chunk' => LogChunkResponse.fromJson(json),
         _ => UnknownResponse(json),
       };
 }
@@ -344,6 +347,43 @@ final class UpdateStatusResponse extends Response {
             : const UpdateStatus();
 
   final UpdateStatus updateStatus;
+}
+
+/// `log_history` — the daemon's in-memory log tail, oldest → newest; an
+/// empty history omits the list.
+final class LogHistoryResponse extends Response {
+  const LogHistoryResponse({this.lines = const []});
+
+  LogHistoryResponse.fromJson(Map<String, Object?> json)
+      : lines = _objList(json['log_lines'])
+            .map(LogLine.fromJson)
+            .toList(growable: false);
+
+  final List<LogLine> lines;
+}
+
+/// `log_files` — the rotated log files, oldest → newest.
+final class LogFilesResponse extends Response {
+  const LogFilesResponse({this.files = const []});
+
+  LogFilesResponse.fromJson(Map<String, Object?> json)
+      : files = _objList(json['log_files'])
+            .map(LogFileInfo.fromJson)
+            .toList(growable: false);
+
+  final List<LogFileInfo> files;
+}
+
+/// `log_chunk` — one slice of a log file (the `log_read` reply).
+final class LogChunkResponse extends Response {
+  const LogChunkResponse({this.chunk = const LogChunk()});
+
+  LogChunkResponse.fromJson(Map<String, Object?> json)
+      : chunk = json['log_chunk'] is Map<String, Object?>
+            ? LogChunk.fromJson(json['log_chunk'] as Map<String, Object?>)
+            : const LogChunk();
+
+  final LogChunk chunk;
 }
 
 /// A reply with a `status` tag this client does not know — forward

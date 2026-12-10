@@ -17,6 +17,7 @@ DAEMON_DST=/usr/local/bin/iron-link-daemon
 APP_DST=/Applications/iron-link.app
 LABEL=org.iron-link.daemon
 PLIST_DST=/Library/LaunchDaemons/$LABEL.plist
+LOG_DIR=/Library/Logs/iron-link
 
 darwin_user() {
     U=${SUDO_USER:-$(id -un)}
@@ -53,7 +54,7 @@ probe_socket() {
 }
 
 # report_failure explains a daemon that did not answer: launchd state, owner
-# and mode of the config dir and socket, the tail of daemon.log.
+# and mode of the config dir and socket, the tail of the daemon's log.
 report_failure() {
     if sudo test -S "$SOCK"; then
         echo "error: the daemon is up but $U cannot connect to $SOCK" >&2
@@ -69,8 +70,15 @@ report_failure() {
     echo "--- ownership and mode" >&2
     sudo ls -ld "$CONFIG_DIR" >&2 2>&1 || true
     sudo ls -l "$SOCK" >&2 2>&1 || true
-    echo "--- $CONFIG_DIR/daemon.log (last 20 lines)" >&2
-    sudo tail -n 20 "$CONFIG_DIR/daemon.log" >&2 2>&1 || true
+    # The daemon's own log rotates (daemon-<UTC start>.log, newest sorts
+    # last); stderr.log holds only what bypasses it (Go runtime panics).
+    newest=$(sudo ls "$LOG_DIR" 2>/dev/null | grep '^daemon-.*\.log$' | tail -n 1)
+    if [ -n "$newest" ]; then
+        echo "--- $LOG_DIR/$newest (last 20 lines)" >&2
+        sudo tail -n 20 "$LOG_DIR/$newest" >&2 2>&1 || true
+    fi
+    echo "--- $LOG_DIR/stderr.log (last 20 lines)" >&2
+    sudo tail -n 20 "$LOG_DIR/stderr.log" >&2 2>&1 || true
 }
 
 darwin_install() {
@@ -99,6 +107,9 @@ darwin_install() {
     echo "→ launchd $LABEL (root daemon, serves $U)"
     sudo launchctl bootout "system/$LABEL" 2>/dev/null || true
     prepare_config_dir
+    # launchd opens the stderr capture before the daemon runs, and does not
+    # create its directory. Root-only: the logs hold browsing history.
+    sudo install -d -o root -g wheel -m 0750 "$LOG_DIR"
     sed -e "s#__CONFIG_DIR__#$CONFIG_DIR#g" \
         -e "s#__UID__#$U_UID#g" \
         -e "s#__GID__#$U_GID#g" "$PLIST_SRC" | sudo tee "$PLIST_DST" >/dev/null

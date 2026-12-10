@@ -7,6 +7,7 @@ package subscription
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	"ironlink/daemon/internal/api"
 	"ironlink/daemon/internal/proxy"
+	"ironlink/daemon/internal/redact"
 	"ironlink/daemon/internal/store"
 	"ironlink/daemon/internal/uuid"
 )
@@ -33,10 +35,20 @@ const (
 // default; allowInvalidCerts is the per-source opt-in for a trusted source
 // whose certificate cannot be verified (self-signed / private CA). An empty
 // ua falls back to DefaultUserAgent.
+//
+// The URL carries the subscription's access token (path or query), so no
+// error returned from here names more than its scheme and host: Go's net/http
+// errors quote the full URL (*url.Error), and these errors reach the log, the
+// persisted last_error and the reply messages.
 func Fetch(ctx context.Context, subURL string, allowInvalidCerts bool, ua string) (string, error) {
+	body, err := fetch(ctx, subURL, allowInvalidCerts, ua)
+	return body, redact.Err(err)
+}
+
+func fetch(ctx context.Context, subURL string, allowInvalidCerts bool, ua string) (string, error) {
 	parsed, err := url.Parse(subURL)
 	if err != nil {
-		return "", err
+		return "", errors.New("subscription URL is not valid")
 	}
 	if parsed.Scheme != "https" && parsed.Scheme != "http" {
 		return "", fmt.Errorf("subscription must be a HTTP(s) link")
@@ -209,7 +221,8 @@ func Apply(p *store.Profile, fr FetchResult) Result {
 	}
 	res.Name = sub.Name
 	if fr.Err != nil {
-		sub.LastError = fr.Err.Error()
+		// Fetch already redacts; this covers any other error source.
+		sub.LastError = redact.Text(fr.Err.Error())
 		res.Err = sub.LastError
 		return res
 	}

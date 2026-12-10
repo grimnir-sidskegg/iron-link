@@ -13,6 +13,10 @@
   control socket to <config-dir>/iron-link.sock, and the daemon chowns it to
   the user (SUDO_UID/SUDO_GID below) — they rendezvous automatically. Root is
   required for TUN (a kernel-assigned utunN) and system DNS.
+
+  The daemon writes its own rotating log files to /Library/Logs/iron-link
+  (daemon-*.log); stdout/stderr below only capture what bypasses them — Go
+  runtime panics. install.sh creates the directory (launchd does not).
 -->
 <plist version="1.0">
 <dict>
@@ -40,8 +44,8 @@
     </dict>
 
     <key>StandardOutPath</key>
-    <string>__CONFIG_DIR__/daemon.log</string>
+    <string>/Library/Logs/iron-link/stderr.log</string>
     <key>StandardErrorPath</key>
-    <string>__CONFIG_DIR__/daemon.log</string>
+    <string>/Library/Logs/iron-link/stderr.log</string>
 </dict>
 </plist>

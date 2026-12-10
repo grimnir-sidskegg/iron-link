@@ -64,18 +64,18 @@ func parseUpdateURLOverride(raw string) ([]string, error) {
 
 // applyUpdateURLOverride installs the updateURLEnv override at startup;
 // the production list stays in force when the variable is unset or
-// rejected. One line goes to logw whenever the variable is set.
-func (m *manager) applyUpdateURLOverride(getenv func(string) string, logw io.Writer) {
+// rejected. One line is logged whenever the variable is set.
+func (m *manager) applyUpdateURLOverride(getenv func(string) string) {
 	urls, err := parseUpdateURLOverride(getenv(updateURLEnv))
 	if err != nil {
-		fmt.Fprintf(logw, "iron-link-daemon: update manifest URL override ignored: %v\n", err)
+		m.log.Warnf("update manifest URL override ignored: %v", err)
 		return
 	}
 	if urls == nil {
 		return
 	}
 	m.updateURLs = urls
-	fmt.Fprintf(logw, "iron-link-daemon: update manifest URL overridden by %s\n", updateURLEnv)
+	m.log.Warnf("update manifest URL overridden by %s", updateURLEnv)
 }
 
 // manifestURLs is the list a check fetches from: the startup/test override
@@ -186,7 +186,7 @@ func (m *manager) resolveUpdateTransport() (http.RoundTripper, string, api.Setti
 	sess := m.sess
 	m.mu.Unlock()
 	if err != nil {
-		m.logSink("info", "update check: settings: "+err.Error())
+		m.logSink("warn", "update check: settings: "+err.Error())
 		return nil, "", api.Settings{}, false
 	}
 	transport, mode := chooseUpdateTransport(settings, sess)
@@ -206,7 +206,7 @@ func (m *manager) noteUpdateAttempt() {
 	m.updateLastAttempt = now
 	m.mu.Unlock()
 	if err := m.updateStateStore().SetLastAttempt(now); err != nil {
-		m.logSink("info", "update check: persist attempt clock: "+err.Error())
+		m.logSink("warn", "update check: persist attempt clock: "+err.Error())
 	}
 }
 
@@ -217,7 +217,7 @@ func (m *manager) noteUpdateAttempt() {
 func (m *manager) seedUpdateAttemptClock() {
 	last, err := m.updateStateStore().LastAttempt()
 	if err != nil {
-		m.logSink("info", "update check: attempt clock: "+err.Error())
+		m.logSink("warn", "update check: attempt clock: "+err.Error())
 		return
 	}
 	if last.IsZero() || last.After(time.Now()) {
@@ -270,7 +270,7 @@ func (m *manager) runUpdateCheck(ctx context.Context, transport http.RoundTrippe
 		tr.CloseIdleConnections()
 	}
 	if err != nil {
-		m.logSink("info", fmt.Sprintf("update check (%s): %v", mode, err))
+		m.logSink("warn", fmt.Sprintf("update check (%s) failed: %v", mode, err))
 		return
 	}
 	m.mu.Lock()
@@ -296,7 +296,7 @@ func (m *manager) runUpdateCheck(ctx context.Context, transport http.RoundTrippe
 	if discarded != "" {
 		m.logSink("info", fmt.Sprintf("update check (%s): discarded staged %s, the cached update changed", mode, discarded))
 		if rmErr != nil {
-			m.logSink("info", "update check: remove staged file: "+rmErr.Error())
+			m.logSink("warn", "update check: remove staged file: "+rmErr.Error())
 		}
 	}
 	if announce && m.hub != nil {
@@ -460,13 +460,13 @@ func (m *manager) startUpdateDownload() api.Response {
 // runUpdateDownload is the download goroutine: stream the artifact through
 // the counting transport into dir, then settle the state machine and emit
 // the final progress event. Fail-soft — a blocked mirror is a normal
-// condition for this daemon, so failure is an info log plus state=failed.
+// condition for this daemon, so failure is a logged error plus state=failed.
 func (m *manager) runUpdateDownload(ctx context.Context, artifact update.Artifact, dir string, transport http.RoundTripper, mode string) {
 	// Leftovers of a transfer the process died in the middle of: swept
 	// here, under the one-download-at-a-time guard, where nothing else
 	// writes to the directory.
 	if n, err := update.RemoveStaleTemps(dir); err != nil {
-		m.logSink("info", "update download: "+err.Error())
+		m.logSink("warn", "update download: "+err.Error())
 	} else if n > 0 {
 		m.logSink("info", fmt.Sprintf("update download: removed %d stale temp file(s)", n))
 	}
@@ -487,7 +487,7 @@ func (m *manager) runUpdateDownload(ctx context.Context, artifact update.Artifac
 		if cur := m.updateResult; cur == nil || !cur.Available || cur.Artifact == nil || !sameArtifact(*cur.Artifact, artifact) {
 			superseded = true
 			if rmErr := os.Remove(path); rmErr != nil {
-				m.logSink("info", "update download: remove superseded file: "+rmErr.Error())
+				m.logSink("warn", "update download: remove superseded file: "+rmErr.Error())
 			}
 		}
 	}
@@ -505,7 +505,7 @@ func (m *manager) runUpdateDownload(ctx context.Context, artifact update.Artifac
 	m.mu.Unlock()
 	if err != nil || superseded {
 		if err != nil {
-			m.logSink("info", fmt.Sprintf("update download (%s): %v", mode, err))
+			m.logSink("error", fmt.Sprintf("update download (%s) failed: %v", mode, err))
 		} else {
 			m.logSink("info", fmt.Sprintf("update download (%s): %s landed but the cached update changed; discarded", mode, artifact.Name))
 		}
@@ -620,7 +620,7 @@ func (m *manager) verifyDownloadedUpdate() api.Response {
 		_, rmErr := m.discardStagedUpdateLocked()
 		m.mu.Unlock()
 		if rmErr != nil {
-			m.logSink("info", "update apply: remove corrupt file: "+rmErr.Error())
+			m.logSink("warn", "update apply: remove corrupt file: "+rmErr.Error())
 		}
 		return errResp(err.Error())
 	}

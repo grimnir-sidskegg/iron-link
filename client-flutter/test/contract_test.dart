@@ -103,6 +103,13 @@ final requestCases = <String, Request>{
   'requests/check_update_force.json': const CheckUpdateRequest(force: true),
   'requests/download_update.json': const DownloadUpdateRequest(),
   'requests/apply_update.json': const ApplyUpdateRequest(),
+  'requests/log_history.json': const LogHistoryRequest(limit: 3000),
+  'requests/log_history_default.json': const LogHistoryRequest(),
+  'requests/log_files.json': const LogFilesRequest(),
+  'requests/log_read.json': const LogReadRequest('daemon-20261210T101500Z.log',
+      offset: 1048576),
+  'requests/log_read_start.json':
+      const LogReadRequest('daemon-20261210T101500Z.log'),
   'requests/set_settings.json': SetSettingsRequest(Settings(
     logLevel: 'warn',
     ipVersion: 'v4',
@@ -422,14 +429,55 @@ final responseCases = <String, void Function(Response)>{
     expect(s.setupPath,
         r'C:\ProgramData\iron-link\updates\iron-link-1.2.3-windows-amd64-setup.exe');
   },
+  'responses/log_history.json': (r) {
+    final lines = (r as LogHistoryResponse).lines;
+    expect(lines.map((l) => l.seq), [41, 42, 43]); // oldest → newest
+    expect(lines.map((l) => l.level), ['info', 'warn', 'error']);
+    expect(lines.map((l) => l.source), ['daemon', 'xray', 'sing-box']);
+    expect(lines[0].ts, '2026-12-10T10:15:00.123Z');
+    expect(lines[0].time, DateTime.utc(2026, 12, 10, 10, 15, 0, 123));
+    expect(lines[2].message, contains('198.51.100.7:443'));
+  },
+  'responses/log_history_empty.json': (r) {
+    expect((r as LogHistoryResponse).lines, isEmpty); // omitted list
+  },
+  'responses/log_files.json': (r) {
+    final files = (r as LogFilesResponse).files;
+    expect(files.map((f) => f.name),
+        ['daemon-20261209T081200Z.log', 'daemon-20261210T101500Z.log']);
+    expect(files.map((f) => f.size), [5242712, 183204]);
+  },
+  'responses/log_chunk.json': (r) {
+    final c = (r as LogChunkResponse).chunk;
+    expect(c.name, 'daemon-20261210T101500Z.log');
+    expect(c.offset, 1048576);
+    expect(c.nextOffset, 1048707); // bytes, not characters
+    expect(c.eof, isTrue);
+    expect(c.data, startsWith('2026-12-10T10:15:00.123Z INFO  daemon'));
+    expect(c.data, endsWith('dial failed\n'));
+  },
 };
 
 /// Event fixtures → assertions on the lenient decode.
 final eventCases = <String, void Function(Event)>{
   'events/log.json': (e) {
+    // An older daemon: no counter, timestamp or source.
     e as LogEvent;
     expect(e.level, 'warning');
     expect(e.message, 'outbound timeout');
+    expect(e.seq, isNull);
+    expect(e.ts, isEmpty);
+    expect(e.time, isNull);
+    expect(e.source, isEmpty);
+  },
+  'events/log_full.json': (e) {
+    e as LogEvent;
+    expect(e.seq, 42);
+    expect(e.ts, '2026-12-10T10:15:01.004Z');
+    expect(e.time, DateTime.utc(2026, 12, 10, 10, 15, 1, 4));
+    expect(e.level, 'warn');
+    expect(e.source, 'xray');
+    expect(e.message, startsWith('proxy/vless/outbound:'));
   },
   'events/state_idle.json': (e) {
     e as StateEvent;

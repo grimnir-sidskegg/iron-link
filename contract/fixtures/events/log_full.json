@@ -1,0 +1,1 @@
+{"event": "log", "seq": 42, "ts": "2026-12-10T10:15:01.004Z", "level": "warn", "source": "xray", "message": "proxy/vless/outbound: failed to find an available destination"}

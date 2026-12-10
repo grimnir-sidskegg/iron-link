@@ -789,3 +789,77 @@ class DiagnosisInfo {
   final String? failedStage;
   final List<StageInfo> stages;
 }
+
+// ---- daemon log -------------------------------------------------------------
+
+/// One line of the daemon's unified log (the `log_history` reply rows; the
+/// live `log` event carries the same fields). [seq] is the daemon's
+/// per-process line counter — monotonic, restarting at the next daemon start —
+/// and [ts] its RFC 3339 UTC timestamp with milliseconds.
+class LogLine {
+  const LogLine({
+    this.seq = 0,
+    this.ts = '',
+    this.level = '',
+    this.source = '',
+    this.message = '',
+  });
+
+  LogLine.fromJson(Map<String, Object?> json)
+      : seq = _int(json['seq']),
+        ts = _str(json['ts']),
+        level = _str(json['level']),
+        source = _str(json['source']),
+        message = _str(json['message']);
+
+  final int seq;
+  final String ts;
+
+  /// "error" | "warn" | "info" | "debug".
+  final String level;
+
+  /// "daemon" | "sing-box" | "xray"; "" when unknown.
+  final String source;
+  final String message;
+
+  /// [ts] parsed (UTC); null when absent or malformed.
+  DateTime? get time => ts.isEmpty ? null : DateTime.tryParse(ts);
+}
+
+/// One rotated log file on the daemon's disk (the `log_files` reply rows).
+class LogFileInfo {
+  const LogFileInfo({this.name = '', this.size = 0});
+
+  LogFileInfo.fromJson(Map<String, Object?> json)
+      : name = _str(json['name']),
+        size = _int(json['size']);
+
+  final String name;
+  final int size;
+}
+
+/// A slice of one log file (the `log_read` reply). [nextOffset] is the BYTE
+/// offset to ask for next; [eof] is set once the slice reaches the end of
+/// the file as it stood when read.
+class LogChunk {
+  const LogChunk({
+    this.name = '',
+    this.offset = 0,
+    this.nextOffset = 0,
+    this.eof = false,
+    this.data = '',
+  });
+
+  LogChunk.fromJson(Map<String, Object?> json)
+      : name = _str(json['name']),
+        offset = _int(json['offset']),
+        nextOffset = _int(json['next_offset']),
+        eof = _bool(json['eof']),
+        data = _str(json['data']);
+
+  final String name;
+  final int offset;
+  final int nextOffset;
+  final bool eof;
+  final String data;
+}

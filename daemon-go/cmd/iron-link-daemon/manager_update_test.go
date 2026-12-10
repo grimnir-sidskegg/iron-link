@@ -174,12 +174,13 @@ func TestUpdateURLOverrideReachesCheck(t *testing.T) {
 
 	const override = "http://198.51.100.1:8000/update.json"
 	var logw bytes.Buffer
+	teeLogger(t, m, &logw)
 	m.applyUpdateURLOverride(func(name string) string {
 		if name == updateURLEnv {
 			return override
 		}
 		return ""
-	}, &logw)
+	})
 	if !strings.Contains(logw.String(), "overridden by "+updateURLEnv) {
 		t.Fatalf("startup log = %q, want the override notice", logw.String())
 	}

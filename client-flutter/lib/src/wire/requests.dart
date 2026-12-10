@@ -487,3 +487,43 @@ final class ApplyUpdateRequest extends Request {
   @override
   Map<String, Object?> toJson() => {'command': 'apply_update'};
 }
+
+// ---- daemon log --------------------------------------------------------------
+
+/// `log_history` — the daemon's in-memory tail of its log, oldest → newest;
+/// [limit] caps the line count (null = the daemon's default).
+final class LogHistoryRequest extends Request {
+  const LogHistoryRequest({this.limit});
+
+  final int? limit;
+
+  @override
+  Map<String, Object?> toJson() => {
+        'command': 'log_history',
+        if (limit != null) 'log_limit': limit,
+      };
+}
+
+/// `log_files` — the rotated log files on the daemon's disk, oldest → newest.
+final class LogFilesRequest extends Request {
+  const LogFilesRequest();
+
+  @override
+  Map<String, Object?> toJson() => {'command': 'log_files'};
+}
+
+/// `log_read` — one slice of a log file from byte [offset]; the reply's
+/// `next_offset` continues it. A zero offset is omitted.
+final class LogReadRequest extends Request {
+  const LogReadRequest(this.file, {this.offset = 0});
+
+  final String file;
+  final int offset;
+
+  @override
+  Map<String, Object?> toJson() => {
+        'command': 'log_read',
+        'log_file': file,
+        if (offset > 0) 'log_offset': offset,
+      };
+}

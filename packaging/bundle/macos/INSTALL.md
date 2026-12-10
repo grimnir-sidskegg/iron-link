@@ -32,8 +32,11 @@ running in the background. Launch iron-link from `/Applications` (or
 `open -a iron-link`). macOS lists the daemon under System Settings → General
 → Login Items & Extensions.
 
-The daemon serves the user who installed it. Its config, state and log live
-in `~/Library/Application Support/iron-link` (log: `daemon.log`).
+The daemon serves the user who installed it. Its config and state live in
+`~/Library/Application Support/iron-link`. Its log is in
+`/Library/Logs/iron-link` (root-only: `daemon-*.log`, rotated at 5 MB, the
+last four kept; `stderr.log` holds only crashes). The app shows the log and
+saves a copy of it without needing root.
 
 ## Gatekeeper
 
@@ -68,20 +71,21 @@ config.
 ```
 
 Removes the daemon, its launchd unit and the app. Config is kept; delete
-`~/Library/Application Support/iron-link` for a clean slate.
+`~/Library/Application Support/iron-link` (and `/Library/Logs/iron-link`, as
+root) for a clean slate.
 
 ## Troubleshooting
 
 - `install.sh` fails with an error: it tells whether the daemon did not start
   or started but its socket is not reachable for your user, and prints the
   launchd state, the owner and mode of the config dir and socket, and the end
-  of `daemon.log`.
+  of the daemon's log.
 - The app cannot connect although the daemon is running (the config dir or
   socket belongs to root): run `./install.sh` from the current bundle again.
 - The app says the daemon is not running: check
-  `launchctl print system/org.iron-link.daemon` and
-  `~/Library/Application Support/iron-link/daemon.log`; running
-  `./install.sh` again re-registers the unit.
+  `launchctl print system/org.iron-link.daemon` and the newest
+  `/Library/Logs/iron-link/daemon-*.log` (`sudo ls /Library/Logs/iron-link`);
+  running `./install.sh` again re-registers the unit.
 - For debugging only, the daemon can run in the foreground without the
   install: `sudo ./iron-link-daemon`. It stops when that Terminal window
   closes, and it must not run next to the installed one — unload that first
