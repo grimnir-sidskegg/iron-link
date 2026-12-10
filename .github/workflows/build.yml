@@ -31,9 +31,7 @@ jobs:
       matrix:
         include:
           # The Linux tarball is the canonical Linux artifact: daemon + GUI +
-          # systemd unit + desktop entry + icon. Anything downstream (the
-          # binary Arch recipe in packaging/arch, a future distro package)
-          # wraps it.
+          # systemd unit + desktop entry + icon. Any distro package wraps it.
           - os: ubuntu-latest
             target: linux-amd64
             archive: tar.gz

@@ -9,12 +9,28 @@ This bundle contains:
 - `systemd/iron-link.service`, `iron-link.desktop`, `iron-link.png` — the
   service unit, menu entry and icon a package wraps.
 
-## Full install (Arch Linux)
+## Full install (systemd service)
 
-The binary recipe `packaging/arch/PKGBUILD-bin` in the repository repacks
-this tarball into a package: the daemon as a root systemd service that starts
-at boot, the app in the menu. Install it with `makepkg -si -p PKGBUILD-bin`.
-This is the only path that sets the daemon up as a service.
+Registers the daemon as a root service that starts at boot and puts the app
+in the menu. Run from this directory, replacing `$USER` if the app runs as a
+different user:
+
+```sh
+sudo install -Dm755 iron-link-daemon /usr/bin/iron-link-daemon
+sudo install -d /usr/lib/iron-link && sudo cp -r gui/. /usr/lib/iron-link/
+sudo ln -sf /usr/lib/iron-link/iron_link_flutter /usr/bin/iron-link
+sudo install -Dm644 systemd/iron-link.service /etc/systemd/system/iron-link.service
+sudo install -Dm644 iron-link.desktop /usr/share/applications/iron-link.desktop
+sudo install -Dm644 iron-link.png /usr/share/icons/hicolor/256x256/apps/iron-link.png
+
+sudo groupadd -rf iron-link && sudo usermod -aG iron-link "$USER"
+sudo install -d /etc/iron-link
+echo "IRON_LINK_CONFIG_DIR=$HOME/.config/iron-link" | sudo tee /etc/iron-link/config.env
+sudo systemctl daemon-reload && sudo systemctl enable --now iron-link
+```
+
+Log out and back in (or run `newgrp iron-link`) so the group membership takes
+effect; until then the app cannot reach `/run/iron-link/iron-link.sock`.
 
 ## Run from this bundle
 

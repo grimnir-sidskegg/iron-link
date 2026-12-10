@@ -257,7 +257,7 @@ class UpdateActions extends StatelessWidget {
             Padding(
               padding: EdgeInsets.only(bottom: notes == null ? 0 : 8),
               child: Text(
-                'Update with makepkg -si from the repository',
+                'Update from the release tarball',
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall

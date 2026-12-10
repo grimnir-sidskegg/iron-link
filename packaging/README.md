@@ -20,16 +20,8 @@ them).
   `linux/`, `macos/`, `windows/`, each with its own `INSTALL.md` and
   installer (`install.sh` or `install.ps1`). Each archive carries only its
   own OS's files.
-- **`arch/`** — native Arch Linux package (`PKGBUILD`, `.install`, `.desktop`).
-  Builds both halves from GitHub `main` (Go daemon + `flutter build linux`),
-  installs the daemon as a **root systemd service** (`systemd/iron-link.service`)
-  and the Flutter GUI into the app menu, then wires them over
-  `/run/iron-link/iron-link.sock` (socket group `iron-link`; the post-install
-  adds the installing user and writes `/etc/iron-link/config.env`). Install/
-  update: `makepkg -si` (in `packaging/arch/`); remove:
-  `pacman -R iron-link-git`. Needs `flutter` (stable) on PATH; no CI — it
-  compiles locally. `PKGBUILD-bin` produces the same layout from the release
-  tarball instead (`iron-link-bin`, needs only base-devel).
+- **`linux/iron-link.desktop`** — the desktop entry copied into the Linux
+  release tarball.
 - **`windows/iron-link.iss`** — the Inno Setup script (Windows only). Bundles
   `iron-link-daemon.exe` + the Flutter client into one installer and registers
   the daemon as an auto-start Windows service (LocalSystem); `install` bakes

@@ -206,7 +206,7 @@ void main() {
       expect(find.widgetWithText(IronButton, 'Download'), findsOneWidget);
       expect(find.widgetWithText(IronButton, 'Install'), findsNothing);
       expect(find.widgetWithText(IronButton, 'Release notes'), findsOneWidget);
-      expect(find.textContaining('makepkg'), findsNothing);
+      expect(find.textContaining('release tarball'), findsNothing);
 
       await tester.tap(find.widgetWithText(IronButton, 'Download'));
       await tester.pump();
@@ -388,7 +388,7 @@ void main() {
       expect(find.text('Last download failed'), findsOneWidget);
     });
 
-    testWidgets('Linux is notify-only: notes link + the makepkg hint',
+    testWidgets('Linux is notify-only: notes link + the tarball hint',
         (tester) async {
       final client = _FakeClient();
       // The daemon offers no artifact on a notify-only channel.
@@ -398,7 +398,7 @@ void main() {
       expect(find.widgetWithText(IronButton, 'Download'), findsNothing);
       expect(find.widgetWithText(IronButton, 'Install'), findsNothing);
       expect(find.widgetWithText(IronButton, 'Release notes'), findsOneWidget);
-      expect(find.text('Update with makepkg -si from the repository'),
+      expect(find.text('Update from the release tarball'),
           findsOneWidget);
     });
 
@@ -414,7 +414,7 @@ void main() {
       expect(find.widgetWithText(IronButton, 'Download'), findsNothing);
       expect(find.widgetWithText(IronButton, 'Install'), findsNothing);
       expect(find.widgetWithText(IronButton, 'Release notes'), findsOneWidget);
-      expect(find.textContaining('makepkg'), findsNothing);
+      expect(find.textContaining('release tarball'), findsNothing);
     });
   });
 

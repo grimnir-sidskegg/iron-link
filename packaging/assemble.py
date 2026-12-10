@@ -97,7 +97,7 @@ def main():
             os.path.join(HERE, "systemd", "iron-link.service"),
             os.path.join(bundle, "systemd", "iron-link.service"),
         )
-        copy_in(bundle, os.path.join(HERE, "arch", "iron-link.desktop"))
+        copy_in(bundle, os.path.join(HERE, "linux", "iron-link.desktop"))
         copy_in(
             bundle,
             os.path.join(ROOT, "client-flutter", "assets", "logo-emblem.png"),

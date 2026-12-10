@@ -1,6 +1,6 @@
 # iron-link daemon — systemd system service (Linux).
 #
-# Installed by the native package (see packaging/arch/PKGBUILD) or by hand:
+# Shipped in the Linux release tarball as systemd/iron-link.service. Install:
 #   sudo cp iron-link.service /etc/systemd/system/   # or /usr/lib/systemd/system
 #   sudo systemctl daemon-reload && sudo systemctl enable --now iron-link
 #

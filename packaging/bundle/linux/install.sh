@@ -3,8 +3,8 @@
 # cores/ dir. `./install.sh --uninstall` reverses it.
 #
 # Copies the daemon onto PATH and grants it cap_net_admin. Service
-# registration is not wired up here — the bundle's gui/ runs in place, or use
-# the binary Arch recipe (packaging/arch/PKGBUILD-bin) for a full install.
+# registration is not wired up here — the bundle's gui/ runs in place; see
+# INSTALL.md for registering the daemon as a systemd service.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
