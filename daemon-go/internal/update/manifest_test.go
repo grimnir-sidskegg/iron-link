@@ -98,6 +98,10 @@ func TestParseManifestValidation(t *testing.T) {
 		{"artifact size zero", setArtifact("size", 0), "size"},
 		{"artifact size negative", setArtifact("size", -1), "size"},
 		{"artifact urls empty", setArtifact("urls", []any{}), "urls"},
+		{"revoke id short", func(doc map[string]any) { doc["revoke_key_ids"] = []any{"30A28671EBF1FF6"} }, "revoke_key_ids"},
+		{"revoke id not hex", func(doc map[string]any) { doc["revoke_key_ids"] = []any{"30A28671EBF1FFZZ"} }, "revoke_key_ids"},
+		{"revoke id with prefix", func(doc map[string]any) { doc["revoke_key_ids"] = []any{"0x30A28671EBF1FF"} }, "revoke_key_ids"},
+		{"revoke id number", func(doc map[string]any) { doc["revoke_key_ids"] = []any{12345} }, "revoke_key_ids"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

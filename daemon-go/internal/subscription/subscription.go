@@ -26,9 +26,14 @@ import (
 // is the fallback UA (providers gate the body format on the UA); the
 // effective value is the settings document's subscription_user_agent,
 // passed in by the caller.
+//
+// maxSubscriptionSize caps the response body: the server is untrusted and
+// the daemon runs privileged. A full-config xray JSON entry is ~2 KB, so the
+// cap leaves room for thousands of nodes.
 const (
-	fetchTimeout     = 30 * time.Second
-	DefaultUserAgent = "v2rayN/6.23"
+	fetchTimeout        = 30 * time.Second
+	DefaultUserAgent    = "v2rayN/6.23"
+	maxSubscriptionSize = 8 << 20
 )
 
 // Fetch GETs a subscription document over HTTP(S). TLS verification is on by
@@ -78,9 +83,12 @@ func fetch(ctx context.Context, subURL string, allowInvalidCerts bool, ua string
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return "", fmt.Errorf("subscription fetch: HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxSubscriptionSize+1))
 	if err != nil {
 		return "", err
+	}
+	if len(body) > maxSubscriptionSize {
+		return "", fmt.Errorf("subscription fetch: body exceeds the %d byte cap", maxSubscriptionSize)
 	}
 	return string(body), nil
 }

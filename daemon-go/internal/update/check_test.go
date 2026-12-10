@@ -279,10 +279,7 @@ func TestCheckRecoveryKeyRevokesCurrent(t *testing.T) {
 	current, recovery, keys := genTestKeys(t)
 	currentID, recoveryID := keys[0].pub.ID(), keys[1].pub.ID()
 	signed := func(key minisign.PrivateKey, seq int) *httptest.Server {
-		doc := checkManifestDoc()
-		doc["seq"] = seq
-		manifest, sig := signDoc(t, key, doc)
-		return serveManifest(t, manifest, sig)
+		return serveSigned(t, key, seq, keyIDHex(currentID))
 	}
 	store := &memSeqStore{seq: 7}
 
@@ -325,6 +322,127 @@ func TestCheckRecoveryKeyRevokesCurrent(t *testing.T) {
 	}
 	if fmt.Sprint(store.revoked) != fmt.Sprint([]uint64{currentID}) || slices.Contains(store.revoked, recoveryID) {
 		t.Fatalf("revoked = %X after the second recovery manifest, want only %X", store.revoked, currentID)
+	}
+}
+
+// keyIDHex renders a key id the way minisign prints it and revoke_key_ids
+// carries it.
+func keyIDHex(id uint64) string { return fmt.Sprintf("%016X", id) }
+
+// serveSigned serves a check manifest with the given seq and revoke list,
+// signed by key.
+func serveSigned(t *testing.T, key minisign.PrivateKey, seq int, revoke ...string) *httptest.Server {
+	t.Helper()
+	doc := checkManifestDoc()
+	doc["seq"] = seq
+	if len(revoke) > 0 {
+		doc["revoke_key_ids"] = revoke
+	}
+	manifest, sig := signDoc(t, key, doc)
+	return serveManifest(t, manifest, sig)
+}
+
+// TestCheckRecoveryKeepsRotatedKey: a build that already carries the
+// rotated-in current key reads the recovery manifest that moved clients to
+// it (it is still published). Whether the floor is unset (fresh install) or
+// already at that seq (the build it rotated to re-reads it), the manifest
+// lists only the old key, so the build's own current key stays trusted and
+// verifies the next routine release.
+func TestCheckRecoveryKeepsRotatedKey(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		store func(oldID uint64) *memSeqStore
+	}{
+		{"fresh install", func(uint64) *memSeqStore { return &memSeqStore{} }},
+		{"replay at the floor", func(oldID uint64) *memSeqStore { return &memSeqStore{seq: 8, revoked: []uint64{oldID}} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			oldCurrent, _, _ := genTestKeys(t)
+			newCurrent, recovery, keys := genTestKeys(t)
+			newID := keys[0].pub.ID()
+			store := tc.store(oldCurrent.ID())
+
+			res, err := Check(context.Background(), checkConfig(serveSigned(t, recovery, 8, keyIDHex(oldCurrent.ID())), store, keys, "v1.0.0"))
+			if err != nil || res.VerifiedKey != KeyRecovery {
+				t.Fatalf("recovery manifest: %+v, %v", res, err)
+			}
+			if slices.Contains(store.revoked, newID) {
+				t.Fatalf("revoked = %X: the build's own current key %X was retired", store.revoked, newID)
+			}
+			res, err = Check(context.Background(), checkConfig(serveSigned(t, newCurrent, 9), store, keys, "v1.0.0"))
+			if err != nil || res.VerifiedKey != KeyCurrent || store.seq != 9 {
+				t.Fatalf("current-signed seq 9: %+v, %v (floor %d)", res, err, store.seq)
+			}
+		})
+	}
+}
+
+// TestCheckRecoveryRevokesOnlyListed: the signed list is the whole rule — a
+// recovery manifest without it, or listing only keys this build does not
+// carry, retires nothing; the recovery key is never retired even if listed;
+// an equal-seq recovery manifest still retires what it lists.
+func TestCheckRecoveryRevokesOnlyListed(t *testing.T) {
+	foreign, _, _ := genTestKeys(t)
+	_, recovery, keys := genTestKeys(t)
+	currentID, recoveryID := keys[0].pub.ID(), keys[1].pub.ID()
+
+	for _, tc := range []struct {
+		name   string
+		revoke []string
+		want   []uint64
+	}{
+		{"no list", nil, nil},
+		{"foreign key only", []string{keyIDHex(foreign.ID())}, nil},
+		{"recovery key listed", []string{keyIDHex(recoveryID)}, nil},
+		{"lowercase id, listed twice", []string{strings.ToLower(keyIDHex(currentID)), keyIDHex(currentID)}, []uint64{currentID}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &memSeqStore{seq: 8}
+			res, err := Check(context.Background(), checkConfig(serveSigned(t, recovery, 8, tc.revoke...), store, keys, "v1.0.0"))
+			if err != nil || res.VerifiedKey != KeyRecovery {
+				t.Fatalf("recovery manifest: %+v, %v", res, err)
+			}
+			if fmt.Sprint(store.revoked) != fmt.Sprint(tc.want) {
+				t.Fatalf("revoked = %X, want %X", store.revoked, tc.want)
+			}
+		})
+	}
+}
+
+// TestCheckCurrentSignedListIgnored: only a recovery signature can retire a
+// key; a current-signed manifest carrying revoke_key_ids changes nothing.
+func TestCheckCurrentSignedListIgnored(t *testing.T) {
+	current, _, keys := genTestKeys(t)
+	store := &memSeqStore{}
+	res, err := Check(context.Background(), checkConfig(serveSigned(t, current, 8, keyIDHex(keys[0].pub.ID())), store, keys, "v1.0.0"))
+	if err != nil || res.VerifiedKey != KeyCurrent {
+		t.Fatalf("current-signed manifest: %+v, %v", res, err)
+	}
+	if len(store.revoked) != 0 {
+		t.Fatalf("revoked = %X, want none", store.revoked)
+	}
+}
+
+// TestCheckRevokeListTampered: the list is part of the signed body — editing
+// it after signing fails verification and revokes nothing.
+func TestCheckRevokeListTampered(t *testing.T) {
+	foreign, _, _ := genTestKeys(t)
+	_, recovery, keys := genTestKeys(t)
+	doc := checkManifestDoc()
+	doc["seq"] = 8
+	doc["revoke_key_ids"] = []string{keyIDHex(foreign.ID())}
+	manifest, sig := signDoc(t, recovery, doc)
+	tampered := bytes.Replace(manifest, []byte(keyIDHex(foreign.ID())), []byte(keyIDHex(keys[0].pub.ID())), 1)
+	if bytes.Equal(tampered, manifest) {
+		t.Fatal("test setup: the list was not found in the manifest body")
+	}
+	store := &memSeqStore{}
+	_, err := Check(context.Background(), checkConfig(serveManifest(t, tampered, sig), store, keys, "v1.0.0"))
+	if err == nil || !strings.Contains(err.Error(), "signature verification failed") {
+		t.Fatalf("want a signature failure, got %v", err)
+	}
+	if len(store.revoked) != 0 || len(store.sets) != 0 {
+		t.Fatalf("a tampered manifest must change nothing: revoked=%X sets=%v", store.revoked, store.sets)
 	}
 }
 

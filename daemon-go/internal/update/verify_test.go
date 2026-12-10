@@ -2,8 +2,10 @@ package update
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -270,6 +272,68 @@ func TestVerifySignedFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifyManifest: %v", err)
 	}
-	t.Logf("verified by the %s key: version=%s seq=%d channel=%s",
-		v.KeyName, v.Manifest.Version, v.Manifest.Seq, v.Manifest.Channel)
+	t.Logf("verified by the %s key: version=%s seq=%d channel=%s revoke_key_ids=%v",
+		v.KeyName, v.Manifest.Version, v.Manifest.Seq, v.Manifest.Channel, v.Manifest.RevokeKeyIDs)
+	if err := checkRevokeList(v); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checkRevokeList is the publish-time guard on revoke_key_ids (run by
+// scripts/sign-update.sh through TestVerifySignedFile). The checkout is the
+// build the manifest announces, so its compiled-in keys must never be
+// listed — that build would retire its own key. A recovery manifest without
+// a list retires nothing on current daemons; a current-signed one with a
+// list has it ignored. Both are signing mistakes.
+func checkRevokeList(v *Verified) error {
+	listed, err := v.Manifest.revokeKeyIDs()
+	if err != nil {
+		return err
+	}
+	switch {
+	case v.KeyName == KeyRecovery && len(listed) == 0:
+		return fmt.Errorf("recovery-signed manifest has no revoke_key_ids: add the id of the key being retired")
+	case v.KeyName != KeyRecovery && len(listed) > 0:
+		return fmt.Errorf("revoke_key_ids is honored only on a recovery signature; this manifest is %s-signed", v.KeyName)
+	}
+	keys, err := trustedKeys()
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if slices.Contains(listed, k.pub.ID()) {
+			return fmt.Errorf("revoke_key_ids lists the %s key %016X compiled into this checkout; the announced build would retire its own key", k.name, k.pub.ID())
+		}
+	}
+	return nil
+}
+
+func TestCheckRevokeList(t *testing.T) {
+	keys, err := trustedKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	compiled := fmt.Sprintf("%016X", keys[0].pub.ID())
+	foreign, _, _ := genTestKeys(t)
+	retired := fmt.Sprintf("%016X", foreign.ID())
+	for _, tc := range []struct {
+		name    string
+		key     string
+		revoke  []string
+		wantErr string
+	}{
+		{"routine release", KeyCurrent, nil, ""},
+		{"rotation", KeyRecovery, []string{retired}, ""},
+		{"recovery without list", KeyRecovery, nil, "no revoke_key_ids"},
+		{"current with list", KeyCurrent, []string{retired}, "only on a recovery signature"},
+		{"lists a compiled-in key", KeyRecovery, []string{retired, compiled}, "retire its own key"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := &Verified{KeyName: tc.key, Manifest: Manifest{RevokeKeyIDs: tc.revoke}}
+			err := checkRevokeList(v)
+			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("checkRevokeList = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
 }

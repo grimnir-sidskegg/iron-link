@@ -1,6 +1,7 @@
 package subscription
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -146,6 +147,33 @@ func TestFetchHeadersAndErrors(t *testing.T) {
 	defer srv404.Close()
 	if _, err := Fetch(context.Background(), srv404.URL, false, ""); err == nil {
 		t.Error("HTTP 404 must be an error")
+	}
+}
+
+// TestFetchBodyCap: the subscription server is untrusted, so the body is read
+// through a cap — one byte over it is an error (with no URL in the message),
+// a body exactly at the cap still loads.
+func TestFetchBodyCap(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		size := maxSubscriptionSize
+		if strings.HasSuffix(r.URL.Path, "/over") {
+			size++
+		}
+		_, _ = w.Write(bytes.Repeat([]byte("x"), size))
+	}))
+	defer srv.Close()
+
+	_, err := Fetch(context.Background(), srv.URL+"/api/sub/secret-token/over", false, "")
+	if err == nil || !strings.Contains(err.Error(), "cap") {
+		t.Fatalf("over-cap body: err = %v, want the size-cap error", err)
+	}
+	if strings.Contains(err.Error(), "secret-token") {
+		t.Fatalf("size-cap error leaks the URL: %v", err)
+	}
+
+	body, err := Fetch(context.Background(), srv.URL+"/api/sub/secret-token/at", false, "")
+	if err != nil || len(body) != maxSubscriptionSize {
+		t.Fatalf("at-cap body: len = %d, err = %v", len(body), err)
 	}
 }
 

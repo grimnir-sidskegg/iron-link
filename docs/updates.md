@@ -39,10 +39,17 @@ cadence with ±10% jitter.
 Integrity does not depend on the hosting origin. The manifest is
 minisign-signed with an offline key; the daemon carries two public keys (a
 routine `current` key and a `recovery` key for rotation). A recovery-signed
-manifest retires the `current` key on every daemon that verifies it: from
-then on only recovery-signed manifests are accepted until a build carrying
-new keys is installed. A monotonic `seq`, mirrored in the signature's
-trusted comment, rejects replayed older manifests.
+manifest retires the keys it lists in its signed `revoke_key_ids` field
+(16-hex-digit minisign key ids) on every daemon that verifies it: from then
+on manifests signed by a retired key are refused, so that daemon accepts
+only recovery-signed manifests until a build carrying new keys is installed.
+The list is explicit so the announced build, which carries the new key and
+reads the same manifest, never retires its own key. The recovery key is
+never retired, a recovery manifest without the list retires nothing, and the
+field is ignored on a current-signed manifest. Daemons up to v0.3.2 ignore
+the field and retire every key but `recovery` on any recovery-signed
+manifest. A monotonic `seq`, mirrored in the signature's trusted comment,
+rejects replayed older manifests.
 The installer is pinned by `sha256` and size, and re-hashed right before the
 client launches it.
 

@@ -162,17 +162,28 @@ func Check(ctx context.Context, cfg Config) (*Result, error) {
 	if m.Seq < last {
 		return nil, fmt.Errorf("%w: manifest seq %d < last seen %d", ErrRollback, m.Seq, last)
 	}
-	// A recovery signature means the current key is gone (lost or
-	// compromised): retire every other compiled-in key on this daemon, so a
-	// holder of the old current key cannot outrun the owner with later
-	// current-signed manifests. Only past the seq gate — a replayed old
-	// recovery-signed manifest must not revoke a rotated-in current key.
+	// A recovery signature means a key is gone (lost or compromised): retire
+	// exactly the compiled-in keys the signed manifest lists in
+	// revoke_key_ids, so a holder of the old key cannot outrun the owner with
+	// later manifests signed by it. The list is explicit on purpose: a build
+	// that already carries the rotated-in key re-reads the same recovery
+	// manifest (fresh install, equal seq) and must not retire its own key,
+	// which an implicit "every key but recovery" rule would do. The recovery
+	// key is never retired, an unlisted key is never touched, and a listed id
+	// this build does not carry is ignored. Only past the channel and seq
+	// gates — a foreign-channel manifest or a rollback revokes nothing.
 	if v.KeyName == KeyRecovery {
+		listed, err := m.revokeKeyIDs()
+		if err != nil {
+			return nil, err // unreachable: validated by the parse
+		}
 		for _, k := range keys {
-			if id := k.pub.ID(); k.name != KeyRecovery && !slices.Contains(revoked, id) {
-				if err := cfg.SeqStore.RevokeKeyID(id); err != nil {
-					return nil, fmt.Errorf("update: persist key revocation: %w", err)
-				}
+			id := k.pub.ID()
+			if k.name == KeyRecovery || !slices.Contains(listed, id) || slices.Contains(revoked, id) {
+				continue
+			}
+			if err := cfg.SeqStore.RevokeKeyID(id); err != nil {
+				return nil, fmt.Errorf("update: persist key revocation: %w", err)
 			}
 		}
 	}

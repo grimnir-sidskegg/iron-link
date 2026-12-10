@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"golang.org/x/mod/semver"
@@ -44,6 +45,12 @@ type Manifest struct {
 	ExpiresAt   time.Time  `json:"expires_at"` // soft freshness horizon (~180 days)
 	NotesURL    string     `json:"notes_url,omitempty"`
 	Artifacts   []Artifact `json:"artifacts"`
+	// RevokeKeyIDs lists the minisign key ids (16 hex digits, as minisign
+	// prints them) that a recovery-signed manifest retires. It is part of
+	// the signed body. Check honors it only on a recovery signature, and
+	// never retires the recovery key itself; a recovery manifest without it
+	// retires nothing. Older daemons ignore the field (docs/updates.md).
+	RevokeKeyIDs []string `json:"revoke_key_ids,omitempty"`
 }
 
 // Artifact is one per-platform deliverable referenced by a manifest.
@@ -86,7 +93,25 @@ func (m *Manifest) validate() error {
 			return fmt.Errorf("update: artifact %d: %w", i, err)
 		}
 	}
+	if _, err := m.revokeKeyIDs(); err != nil {
+		return err
+	}
 	return nil
+}
+
+// revokeKeyIDs parses RevokeKeyIDs. Each entry must be exactly 16 hex
+// digits (either case); anything else makes the manifest invalid rather
+// than silently revoking less than the publisher listed.
+func (m *Manifest) revokeKeyIDs() ([]uint64, error) {
+	ids := make([]uint64, 0, len(m.RevokeKeyIDs))
+	for _, s := range m.RevokeKeyIDs {
+		id, err := strconv.ParseUint(s, 16, 64)
+		if len(s) != 16 || err != nil {
+			return nil, fmt.Errorf("update: revoke_key_ids entry %q is not a 16-hex-digit key id", s)
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
 }
 
 func (a *Artifact) validate() error {

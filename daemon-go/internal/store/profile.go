@@ -207,6 +207,19 @@ type GroupProbe struct {
 	Tolerance   uint16 `json:"tolerance,omitempty"`
 }
 
+// validateNodes enforces the Node invariant every consumer relies on: a node
+// carries a proxy profile or a group spec. A stored node with neither
+// ("profile": null and no group) fails the load like any other undecodable
+// node, so no caller ever sees a nil profile on a non-group node.
+func (p *Profile) validateNodes() error {
+	for i := range p.Nodes {
+		if n := &p.Nodes[i]; n.Group == nil && n.Doc.P == nil {
+			return fmt.Errorf("node %q has neither a profile nor a group", n.ID)
+		}
+	}
+	return nil
+}
+
 // NewNode wraps a parsed profile into a stored node with a fresh id.
 func NewNode(p proxy.Profile, subID *string) Node {
 	return Node{ID: uuid.New(), SubID: subID, Doc: ProfileDoc{P: p}}

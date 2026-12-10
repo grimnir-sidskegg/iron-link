@@ -5,6 +5,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"ironlink/daemon/internal/api"
@@ -224,5 +225,19 @@ func TestLoadProfileRejectsBadNames(t *testing.T) {
 		if _, err := s.LoadProfile(bad); err == nil {
 			t.Errorf("LoadProfile(%q) succeeded, want name validation error", bad)
 		}
+	}
+}
+
+// TestLoadProfileRejectsNodeWithoutProfileOrGroup: a stored node with
+// "profile": null and no group is neither dialable nor a group; the load
+// fails with an error naming it, as for any other undecodable node.
+func TestLoadProfileRejectsNodeWithoutProfileOrGroup(t *testing.T) {
+	s := fixtureStore(t)
+	bad := `{"schema_version":3,"name":"main","nodes":[{"id":"n1","sub_id":null,"profile":null,"preferences":{"core_override":null}}]}`
+	if err := os.WriteFile(filepath.Join(s.Dir(), "profiles", "main.json"), []byte(bad), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LoadProfile("main"); err == nil || !strings.Contains(err.Error(), `node "n1"`) {
+		t.Fatalf("LoadProfile = %v, want an error naming node n1", err)
 	}
 }

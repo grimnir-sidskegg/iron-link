@@ -202,6 +202,9 @@ func (s *Store) LoadProfile(name string) (*Profile, error) {
 	if err := json.Unmarshal(raw, p); err != nil {
 		return nil, fmt.Errorf("decode profile %q: %w", name, err)
 	}
+	if err := p.validateNodes(); err != nil {
+		return nil, fmt.Errorf("decode profile %q: %w", name, err)
+	}
 	if probe.SchemaVersion < 3 {
 		p.migrateSubscriptionIntervals()
 	}

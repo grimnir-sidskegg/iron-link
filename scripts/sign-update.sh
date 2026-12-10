@@ -20,10 +20,15 @@
 # seq of the JSON; the daemon rejects a signature whose comment does not
 # match the manifest body.
 #
-# Sign with the CURRENT key. The recovery key is not for routine use: a
-# manifest signed with it makes every daemon that verifies it refuse the
-# compiled-in current key from then on (a rotation after loss/compromise),
-# and it must carry a seq above anything the old key may have published.
+# Sign with the CURRENT key. The recovery key is not for routine use: it
+# signs only a rotation after the current key is lost or compromised. A
+# rotation manifest announces a build carrying the new keys (commit them to
+# internal/update/keys.go first), lists the retired key in the signed body
+# as "revoke_key_ids": ["<16-hex-digit minisign key id>"], and must carry a
+# seq above anything the old key may have published. Every daemon that
+# verifies it refuses the listed keys from then on. The verify step below
+# rejects a recovery manifest without the list, a current-signed manifest
+# with one, and a list naming a key compiled into this checkout.
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -45,6 +50,7 @@ version=$(jq -er .version "$manifest")
 seq=$(jq -er .seq "$manifest")
 published_at=$(jq -er .published_at "$manifest")
 expires_at=$(jq -er .expires_at "$manifest")
+revoke=$(jq -r '(.revoke_key_ids // []) | join(" ")' "$manifest")
 
 placeholder="0001-01-01T00:00:00Z"
 if [[ "$seq" -eq 0 ]]; then
@@ -71,6 +77,10 @@ if [[ -f "$counter" ]]; then
   fi
 else
   echo "note: no signing counter at $counter — bootstrapping it from this manifest (seq $seq)"
+fi
+
+if [[ -n "$revoke" ]]; then
+  echo "note: this manifest retires key(s): $revoke (honored only on a recovery signature)"
 fi
 
 sigfile="$manifest.minisig"

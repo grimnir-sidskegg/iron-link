@@ -4,9 +4,10 @@ package update
 // Two keys ship from day one: "current" signs routine releases; "recovery"
 // exists only to rotate away from a lost or compromised current key (its
 // secret half lives on separate offline media). A recovery-signed manifest
-// is that rotation: every daemon that accepts one persists the current
-// key's id as revoked (Check) and refuses current-signed manifests until a
-// build with new keys is installed — never sign a routine release with it.
+// is that rotation: it lists the retired key ids in revoke_key_ids, every
+// daemon that accepts it persists those ids as revoked (Check) and refuses
+// manifests signed by them until a build with new keys is installed — never
+// sign a routine release with it.
 //
 // The fixture signature in testdata/ is bound to a development key, not to
 // the production keys below, so TestFixtureVerifiesWithCompiledKeys skips
