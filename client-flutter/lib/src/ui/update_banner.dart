@@ -1,7 +1,7 @@
 /// The update system's visible half: the accent banner above the hero
 /// ([UpdateBanner], hosted by StatusHeader), the "installer running" card that
 /// stands in for it ([UpdatingBanner]), and the Download / progress / Install
-/// / notes affordance the banner shares with the Settings "Updates" section
+/// / notes affordance the banner shares with the Updates page
 /// ([UpdateActions]). One state machine, read straight off the daemon's
 /// `update_status` — the daemon is the truth, nothing here models progress.
 library;
@@ -21,8 +21,8 @@ import 'theme/app_typography.dart';
 import 'widgets/iron_widgets.dart';
 
 /// Runs a session update action and reports its failure as a snackbar — the
-/// header never renders the error inline (Settings does). The messenger is
-/// captured BEFORE the await: the header swaps the banner out for
+/// header never renders the error inline (the Updates page does). The
+/// messenger is captured BEFORE the await: the header swaps the banner out for
 /// [UpdatingBanner] the moment the installer is launched, so by the time a
 /// launch failure lands the calling element may already be unmounted.
 Future<void> runUpdateAction(BuildContext context, DaemonSession session,
@@ -39,7 +39,8 @@ Future<void> runUpdateAction(BuildContext context, DaemonSession session,
 
 /// The Install flow: the consent dialog (the one place the user is told the
 /// tunnel drops for ~30 s and UAC asks once), then the apply + launch. Shared
-/// by the banner/Settings button and the tray entry ([UpdateInstallRequests]).
+/// by the banner/Updates page button and the tray entry
+/// ([UpdateInstallRequests]).
 Future<void> installUpdate(
     BuildContext context, DaemonSession session, UpdateStatus status) async {
   final ok = await confirmInstallUpdate(context, status.latestVersion);
@@ -234,8 +235,8 @@ class UpdateActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.iron;
     final os = host ?? HostOs.current;
-    // Also held while a launched installer runs (Settings keeps rendering this
-    // widget then, the header does not): one setup at a time.
+    // Also held while a launched installer runs (the Updates page keeps
+    // rendering this widget then, the header does not): one setup at a time.
     final busy = session.updateBusy || session.updating;
     final art = status.artifact;
     final installer =

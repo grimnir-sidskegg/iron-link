@@ -15,6 +15,7 @@ import 'settings_page.dart';
 import 'theme/app_colors.dart';
 import 'traffic_page.dart';
 import 'update_banner.dart';
+import 'updates_page.dart';
 import 'widgets/motion_gate.dart';
 
 /// Root widget: theme + [IronScope] (so deep widgets read the controller) + the
@@ -56,8 +57,8 @@ class IronLinkApp extends StatelessWidget {
   }
 }
 
-/// The six screens, in nav order.
-enum _Tab { home, routing, logs, traffic, doctor, settings }
+/// The screens, in nav order.
+enum _Tab { home, routing, logs, traffic, doctor, updates, settings }
 
 class _Shell extends StatefulWidget {
   const _Shell({required this.client, required this.session});
@@ -72,18 +73,18 @@ class _Shell extends StatefulWidget {
 class _ShellState extends State<_Shell> {
   int _page = _initialPage();
 
-  // The nav only depends on (connected, running); rebuilding it on every
-  // session notify would mean a rebuild per traffic tick — listen manually and
-  // setState only when those two bits actually change.
+  // The nav only depends on (connected, running, update offered); rebuilding
+  // it on every session notify would mean a rebuild per traffic tick — listen
+  // manually and setState only when those bits actually change.
   late bool _connected = widget.session.connected;
   late bool _running = widget.session.isRunning;
+  late bool _updateOffered = widget.session.offeredUpdate != null;
 
   /// Measurement/test hook: IRON_LINK_START_PAGE pins the initial page. Legacy
   /// page names merged into Home still resolve to 0.
   static int _initialPage() {
-    const pages = ['home', 'routing', 'logs', 'traffic', 'doctor', 'settings'];
-    final index =
-        pages.indexOf(Platform.environment['IRON_LINK_START_PAGE'] ?? '');
+    final name = Platform.environment['IRON_LINK_START_PAGE'] ?? '';
+    final index = _Tab.values.indexWhere((tab) => tab.name == name);
     return index < 0 ? 0 : index;
   }
 
@@ -102,10 +103,14 @@ class _ShellState extends State<_Shell> {
   void _onSession() {
     final connected = widget.session.connected;
     final running = widget.session.isRunning;
-    if (connected != _connected || running != _running) {
+    final updateOffered = widget.session.offeredUpdate != null;
+    if (connected != _connected ||
+        running != _running ||
+        updateOffered != _updateOffered) {
       setState(() {
         _connected = connected;
         _running = running;
+        _updateOffered = updateOffered;
       });
     }
   }
@@ -121,6 +126,8 @@ class _ShellState extends State<_Shell> {
       _Tab.traffic =>
         TrafficPage(client: widget.client, session: widget.session),
       _Tab.doctor => DoctorPage(client: widget.client),
+      _Tab.updates =>
+        UpdatesPage(client: widget.client, session: widget.session),
       _Tab.settings => SettingsPage(
           client: widget.client,
           session: widget.session,
@@ -139,10 +146,11 @@ class _ShellState extends State<_Shell> {
           // text).
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _NavBar(
+            NavBar(
               current: _page,
               connected: _connected,
               running: _running,
+              updateOffered: _updateOffered,
               onSelect: (i) => setState(() => _page = i),
               profile:
                   ProfilePill(client: widget.client, session: widget.session),
@@ -155,15 +163,19 @@ class _ShellState extends State<_Shell> {
   }
 }
 
-/// The top navigation bar (h70), seated directly under the title bar: six
+/// The top navigation bar (h70), seated directly under the title bar: the
 /// destinations + the profile pill. The **Home** item turns `accentStrong`
 /// whenever connected — the live connection indicator — independent of which
-/// tab is active.
-class _NavBar extends StatelessWidget {
-  const _NavBar({
+/// tab is active. The **Updates** item carries a dot while an update is
+/// offered. Public only so widget tests can pump it without the whole shell.
+@visibleForTesting
+class NavBar extends StatelessWidget {
+  const NavBar({
+    super.key,
     required this.current,
     required this.connected,
     required this.running,
+    required this.updateOffered,
     required this.onSelect,
     required this.profile,
   });
@@ -171,6 +183,7 @@ class _NavBar extends StatelessWidget {
   final int current;
   final bool connected;
   final bool running;
+  final bool updateOffered;
   final ValueChanged<int> onSelect;
   final Widget profile;
 
@@ -180,6 +193,7 @@ class _NavBar extends StatelessWidget {
     (Icons.article_outlined, 'Logs'),
     (Icons.insights, 'Traffic'),
     (Icons.health_and_safety_outlined, 'Doctor'),
+    (Icons.system_update_alt, 'Updates'),
     (Icons.settings, 'Settings'),
   ];
 
@@ -202,6 +216,7 @@ class _NavBar extends StatelessWidget {
               active: current == i,
               // Home is the live indicator: accent-green whenever connected.
               homeConnected: i == 0 && connected,
+              badge: i == _Tab.updates.index && updateOffered,
               onTap: () => onSelect(i),
             ),
           const Spacer(),
@@ -218,6 +233,7 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.active,
     required this.homeConnected,
+    this.badge = false,
     required this.onTap,
   });
 
@@ -225,6 +241,9 @@ class _NavItem extends StatelessWidget {
   final String label;
   final bool active;
   final bool homeConnected;
+
+  /// A small accent dot on the icon's top-right corner.
+  final bool badge;
   final VoidCallback onTap;
 
   @override
@@ -245,7 +264,9 @@ class _NavItem extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
-            width: 62,
+            // 54, not the original 62: seven items plus the profile pill
+            // must fit the 600 px minimum window width.
+            width: 54,
             height: 54,
             decoration: BoxDecoration(
               color: active ? t.raised : Colors.transparent,
@@ -254,7 +275,26 @@ class _NavItem extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 20, color: color),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(icon, size: 20, color: color),
+                    if (badge)
+                      Positioned(
+                        right: -3,
+                        top: -2,
+                        child: Container(
+                          key: const ValueKey('nav-badge'),
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: t.accentStrong,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 4),
                 Text(
                   label,

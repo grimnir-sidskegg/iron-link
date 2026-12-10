@@ -30,7 +30,7 @@ Future<void> main() async {
           ? WindowsTray(client: client, session: session)
           : null;
   // The window shell is the same on every desktop OS: native title bar, a
-  // floor on how small the six-item nav rail can shrink, and a PORTRAIT
+  // floor on how small the seven-item nav rail can shrink, and a PORTRAIT
   // default on Windows/macOS instead of the runners' landscape defaults
   // (1280x720 on Windows, 800x600 in the macOS xib). Linux keeps its
   // runner's size.
