@@ -76,7 +76,7 @@ func compileXrayClientNodes(nodes []xrayClientNode, stubListen string) ([]byte, 
 	// locks); per-node rules follow. The inbound tags are disjoint, so order
 	// among them is immaterial.
 	rules := []any{map[string]any{
-		"inboundTag":  []any{"dns-internal"},
+		"inboundTag":  []any{xrayDNSTag},
 		"outboundTag": "direct",
 	}}
 	for _, n := range nodes {
@@ -117,7 +117,7 @@ func compileXrayClientNodes(nodes []xrayClientNode, stubListen string) ([]byte, 
 		"dns": map[string]any{
 			"queryStrategy": "UseIPv4",
 			"servers":       []any{"1.1.1.1", "8.8.8.8"},
-			"tag":           "dns-internal",
+			"tag":           xrayDNSTag,
 		},
 		"inbounds": []any{map[string]any{
 			"listen":   stubListen,

@@ -49,7 +49,8 @@ func newXrayInstance(c *xcore.Config) (*xcore.Instance, error) {
 }
 
 // BuildXray builds and STARTS an xray instance from a JSON config. The caller
-// owns it and must Close it. (Ported from the spike.)
+// owns it and must Close it; Close also ends every dial and connection the
+// instance made (xray_conns.go). (Ported from the spike.)
 func BuildXray(cfg []byte) (*xcore.Instance, error) {
 	c, err := xserial.LoadJSONConfig(bytes.NewReader(cfg))
 	if err != nil {
@@ -57,6 +58,12 @@ func BuildXray(cfg []byte) (*xcore.Instance, error) {
 	}
 	inst, err := newXrayInstance(c)
 	if err != nil {
+		return nil, err
+	}
+	// Bound the instance's sockets to its lifetime: Close then also cancels
+	// pending dials and closes open connections (xray_conns.go).
+	if err := trackXrayConns(inst); err != nil {
+		inst.Close()
 		return nil, err
 	}
 	if err := inst.Start(); err != nil {
