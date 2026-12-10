@@ -12,7 +12,7 @@
 /// for directly.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The bundled monospace face — JetBrains Mono (was the platform `monospace`).
 /// Used for every fixed-width readout so a live counter doesn't reflow its

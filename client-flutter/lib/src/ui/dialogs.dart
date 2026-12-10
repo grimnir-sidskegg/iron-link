@@ -3,7 +3,7 @@
 /// HomePage; the profile prompt is also used by the rail's profile menu.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app/formats.dart';
 import '../ipc/client.dart';

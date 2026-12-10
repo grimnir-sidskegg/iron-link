@@ -8,7 +8,7 @@
 /// surfaces separate by the `panel`→`raised` step + the border, not elevation.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';

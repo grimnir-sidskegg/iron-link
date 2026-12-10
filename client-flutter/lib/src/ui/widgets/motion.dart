@@ -10,7 +10,7 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// An expanding, fading ring that loops behind [child] — `scale 1→1.7`,
 /// `opacity .55→0`, ~2.7s ease-out. When [animate] is false it draws nothing

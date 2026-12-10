@@ -16,7 +16,7 @@
 /// assembled in `app_theme.dart`.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'status_palette.dart';
 

@@ -2,7 +2,7 @@
 /// system-tray renderers (which draw their status dot imperatively, without a
 /// BuildContext or a Theme) and the in-app [AppColors] theme extension share a
 /// single source of truth. Keeping this `dart:ui`-only means the tray backends
-/// don't pull in `package:flutter/material`.
+/// don't pull in the Material library.
 library;
 
 import 'dart:ui' show Color;

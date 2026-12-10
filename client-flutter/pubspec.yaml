@@ -4,11 +4,14 @@ publish_to: 'none'
 version: 0.1.0+1
 
 environment:
-  sdk: ^3.12.1
+  sdk: ^3.13.0
 
 dependencies:
   flutter:
     sdk: flutter
+  # Material widgets and theming. Flutter 3.47 deprecated the in-SDK
+  # package:flutter/material.dart in favour of this package (flutter.dev).
+  material_ui: ^1.13.0
   # System open-file dialogs (Linux/Windows/macOS) for the routing editor's
   # process_path / process_name browse buttons.
   file_selector: ^1.1.0

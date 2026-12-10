@@ -14,7 +14,7 @@
 ///    works under the redesigned, token-driven UI.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 import 'app_typography.dart';
@@ -199,6 +199,11 @@ ThemeData _buildTheme({
     // Flag emoji in node names render on Windows too: every text style falls
     // back to the bundled flags-only Noto Color Emoji subset (see pubspec).
     fontFamilyFallback: const ['NotoColorEmojiFlags'],
+    // package:material_ui defaults Material 3 modal barriers to 32% scrim;
+    // keep the 54% black the app was designed against.
+    dialogTheme: const DialogThemeData(barrierColor: Colors.black54),
+    bottomSheetTheme:
+        const BottomSheetThemeData(modalBarrierColor: Colors.black54),
   );
 }
 

@@ -110,10 +110,13 @@ jobs:
           go-version-file: daemon-go/go.mod
           cache-dependency-path: daemon-go/go.sum
 
+      # Pinned so a new stable release cannot change analyzer or build
+      # behaviour under an unchanged tree. Bump together with local tooling.
       - name: Install Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
+          flutter-version: 3.50.1
           cache: true
 
       # Flutter's Linux desktop embedder needs these on top of the runner
