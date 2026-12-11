@@ -57,6 +57,7 @@ class AppDestinations extends StatefulWidget {
     required this.app,
     this.pollInterval = const Duration(milliseconds: 1500),
     this.clock,
+    this.onAddRule,
   });
 
   final DaemonClient client;
@@ -67,6 +68,9 @@ class AppDestinations extends StatefulWidget {
 
   /// The wall clock (tests pin it); null = [DateTime.now].
   final DateTime Function()? clock;
+
+  /// Opens "Add routing rule" for a destination; null = no rule button.
+  final void Function(DestinationTraffic d)? onAddRule;
 
   @override
   State<AppDestinations> createState() => _AppDestinationsState();
@@ -211,7 +215,13 @@ class _AppDestinationsState extends State<AppDestinations> {
         else ...[
           for (var i = 0; i < shown.length; i++) ...[
             if (i > 0) const IronDivider(),
-            _DestinationRow(d: shown[i], now: _now()),
+            _DestinationRow(
+              d: shown[i],
+              now: _now(),
+              onAddRule: widget.onAddRule == null
+                  ? null
+                  : () => widget.onAddRule!(shown[i]),
+            ),
           ],
           if (shown.length < _rows.length)
             Align(
@@ -240,10 +250,11 @@ class _AppDestinationsState extends State<AppDestinations> {
 /// connection counts and last-seen age, and on the right the route badge and
 /// the byte totals.
 class _DestinationRow extends StatelessWidget {
-  const _DestinationRow({required this.d, required this.now});
+  const _DestinationRow({required this.d, required this.now, this.onAddRule});
 
   final DestinationTraffic d;
   final DateTime now;
+  final VoidCallback? onAddRule;
 
   @override
   Widget build(BuildContext context) {
@@ -317,6 +328,18 @@ class _DestinationRow extends StatelessWidget {
                   style: small?.copyWith(color: t.dim)),
             ],
           ),
+          if (onAddRule != null) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              key: ValueKey('add-rule-${d.host}'),
+              tooltip: 'Add routing rule',
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              color: t.dim,
+              icon: const Icon(Icons.alt_route),
+              onPressed: onAddRule,
+            ),
+          ],
         ],
       ),
     );

@@ -12,6 +12,7 @@ import '../platform/app_icons.dart';
 import '../wire/wire.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_typography.dart';
+import 'quick_rule_dialog.dart';
 import 'traffic_destinations.dart';
 import 'widgets/iron_widgets.dart';
 
@@ -501,6 +502,23 @@ class _ByAppState extends State<_ByApp> {
     );
   }
 
+  /// The outcome carrying most of the app's bytes ('' = none yet).
+  static String _dominantRoute(_AppView v) {
+    var best = '';
+    var most = -1;
+    for (final MapEntry(:key, :value) in v.byRoute.entries) {
+      final total = value.up + value.down;
+      if (total > most) {
+        best = key;
+        most = total;
+      }
+    }
+    return best;
+  }
+
+  void _addRule(QuickSubject subject) => addQuickRule(context,
+      client: widget.client, session: widget.session, subject: subject);
+
   Widget _appTile(_AppView v) {
     final t = context.iron;
     final name = _appBasename(v.path);
@@ -545,6 +563,17 @@ class _ByAppState extends State<_ByApp> {
                   style: context.monoBodySmall?.copyWith(color: t.dim)),
             ],
           ),
+          if (v.path.isNotEmpty)
+            IconButton(
+              key: ValueKey('add-rule-app-${v.path}'),
+              tooltip: 'Add routing rule',
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              color: t.dim,
+              icon: const Icon(Icons.alt_route),
+              onPressed: () =>
+                  _addRule(QuickAppSubject(v.path, route: _dominantRoute(v))),
+            ),
           const SizedBox(width: 6),
           Icon(expanded ? Icons.expand_less : Icons.expand_more,
               size: 20, color: t.faint),
@@ -574,6 +603,10 @@ class _ByAppState extends State<_ByApp> {
               key: ValueKey('destinations-${v.path}'),
               client: widget.client,
               app: v.path,
+              onAddRule: v.path.isEmpty
+                  ? null
+                  : (d) => _addRule(QuickDestSubject(v.path,
+                      host: d.host, isDomain: d.isDomain, route: d.route)),
             ),
           ],
         ],
