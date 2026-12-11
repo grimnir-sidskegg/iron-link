@@ -25,9 +25,53 @@ live runs: a bare restart keeps the stale binary, which then fails the
 contract against the new client.
 
 The live TUN and real-node tests are gated behind root plus environment
-variables and skip themselves otherwise; anything byte-exact under a
+variables and skip themselves otherwise (see [Real-node checks](#real-node-checks));
+anything byte-exact under a
 signature or hash (`updates/`, the update testdata) is pinned `-text` in
 `.gitattributes` so a CRLF checkout cannot break verification.
+
+## Real-node checks
+
+`daemon-go/internal/engine/` holds tests that carry traffic through real
+nodes (`TestRealNode*`, `TestRuntimeRealNode204`). They skip unless
+`IRON_LINK_TEST_NODE_URL` is set to either one share link or the path of a
+plain-text file with one link per line; blank lines and lines starting with
+`#` are ignored. The value stays in the environment rather than on the
+command line because a link carries credentials and a process's arguments
+are visible to other users. An unreadable file or an unparsable line fails
+the test; the error names the line number, not the link.
+
+Each node runs as a subtest named after the link's fragment (characters
+other than letters, digits, `-`, `_` and `.` become `_`; a link without a
+fragment is `node<N>`). Tests where the core matters add one subtest per core
+eligible for the node, named `SingBox` or `Xray`, so the names form
+`TestX/<node>/<core>`. Run from `daemon-go/`:
+
+```sh
+TAGS="with_gvisor,with_utls,with_clash_api,with_quic"
+export IRON_LINK_TEST_NODE_URL=$HOME/nodes.txt   # or a single share link
+
+go test -tags "$TAGS" -run 'TestRealNode' -v ./internal/engine/
+go test -tags "$TAGS" -run 'TestRealNodeViaSocks$/my-node' -v ./internal/engine/
+go test -tags "$TAGS" -run 'TestRealNodeUniversalLatency/my-node/Xray' -v ./internal/engine/
+```
+
+`TestRealNodeDiagnose` takes two optional test flags after `-args`:
+`-diag.control-sni` (comma-separated hostnames for the TLS stage's controls)
+and `-diag.bulk-url` (overrides the bulk-download URL):
+
+```sh
+go test -tags "$TAGS" -run TestRealNodeDiagnose -v ./internal/engine/ \
+  -args -diag.control-sni=example.com,www.example.com -diag.bulk-url=https://example.com/blob
+```
+
+`TestRuntimeRealNode204` opens a TUN with `auto_route` and hijacks host
+traffic, so it additionally needs root and `IRON_LINK_RUNTIME_TEST=1`:
+
+```sh
+sudo --preserve-env=IRON_LINK_TEST_NODE_URL IRON_LINK_RUNTIME_TEST=1 \
+  go test -tags "$TAGS" -run TestRuntimeRealNode204 -v ./internal/engine/
+```
 
 ## Session load checks
 

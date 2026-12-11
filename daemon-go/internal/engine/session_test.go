@@ -15,6 +15,9 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"ironlink/daemon/internal/api"
+	ilproxy "ironlink/daemon/internal/proxy"
 )
 
 func TestRuntime204(t *testing.T) {
@@ -69,38 +72,39 @@ func TestRuntimeDirectTun(t *testing.T) {
 	}
 }
 
-// TestRuntimeRealNode204 is the FULL G2 gate: the compiled config for a REAL
-// node (any xray-routed node: vless/xhttp, or a hysteria2 node pinned to xray)
-// carries the host's hijacked traffic end-to-end: TUN → sing-box route →
-// xray-reality → core.Dial → xray → THE REAL NODE → internet → 204. Needs root
-// + the opt-in env (auto_route hijacks host traffic) + a node:
+// TestRuntimeRealNode204 is the FULL G2 gate: the compiled session plan for a
+// REAL node carries the host's hijacked traffic end-to-end, once per eligible
+// core: TUN → sing-box route → selector → the node's outbound (native, or
+// core.Dial into xray) → THE REAL NODE → internet → 204. Needs root + the
+// opt-in env (auto_route hijacks host traffic) + a node (see
+// realnode_harness_test.go):
 //
-//	sudo IRON_LINK_RUNTIME_TEST=1 IRON_LINK_TEST_NODE_URL='<share link>' \
+//	sudo IRON_LINK_RUNTIME_TEST=1 IRON_LINK_TEST_NODE_URL='<share link or link file>' \
 //	  go test -tags "with_gvisor,with_utls,with_clash_api,with_quic" -run RuntimeRealNode ./internal/engine/
 func TestRuntimeRealNode204(t *testing.T) {
 	if os.Geteuid() != 0 || os.Getenv("IRON_LINK_RUNTIME_TEST") != "1" {
 		t.Skip("needs root + IRON_LINK_RUNTIME_TEST=1 (opens a TUN, hijacks host traffic)")
 	}
-	v := realNodeFromEnv(t)
+	forEachRealNodeCore(t, func(t *testing.T, p ilproxy.Profile, core api.CoreType) {
+		sbCfg, xrayCfg, err := PlanTUNConfigs(singleNodePlan(p, core), "iltun2")
+		if err != nil {
+			t.Fatalf("PlanTUNConfigs (%s): %v", core, err)
+		}
+		sess, err := Start(sbCfg, xrayCfg)
+		if err != nil {
+			t.Fatalf("Start session (open TUN, real node via %s): %v", core, err)
+		}
+		defer sess.Close()
 
-	sbCfg, xrayCfg, err := NodeTUNConfigs(v, "iltun2")
-	if err != nil {
-		t.Fatalf("NodeTUNConfigs: %v", err)
-	}
-	sess, err := Start(sbCfg, xrayCfg)
-	if err != nil {
-		t.Fatalf("Start session (open TUN, real node): %v", err)
-	}
-	defer sess.Close()
+		time.Sleep(800 * time.Millisecond) // let auto_route / DNS settle
 
-	time.Sleep(800 * time.Millisecond) // let auto_route / DNS settle
-
-	resp, err := (&http.Client{Timeout: 20 * time.Second}).Get("https://www.gstatic.com/generate_204")
-	if err != nil {
-		t.Fatalf("204 probe through TUN + real node failed: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		t.Fatalf("want HTTP 204 through TUN -> bridge -> real node, got %d", resp.StatusCode)
-	}
+		resp, err := (&http.Client{Timeout: 20 * time.Second}).Get("https://www.gstatic.com/generate_204")
+		if err != nil {
+			t.Fatalf("204 probe through TUN + real node via %s failed: %v", core, err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("want HTTP 204 through TUN -> real node via %s, got %d", core, resp.StatusCode)
+		}
+	})
 }

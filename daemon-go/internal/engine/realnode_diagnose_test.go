@@ -2,8 +2,6 @@ package engine
 
 import (
 	"context"
-	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -11,33 +9,23 @@ import (
 	ilproxy "ironlink/daemon/internal/proxy"
 )
 
-// TestRealNodeDiagnose runs the whole diagnosis ladder against a real node
-// and logs every stage — the end-to-end check the unit fakes cannot give.
-// Env-gated like the other real-node tests; IRON_LINK_TEST_CORE forces the
-// core, IRON_LINK_TEST_CONTROL_SNIS (comma-separated) adds tls controls and
-// IRON_LINK_TEST_BULK_URL overrides the bulk download. A node domain
-// resolves through the default DNS settings. No live TUN is assumed, so the
-// tunnel is unmarked.
+// TestRealNodeDiagnose runs the whole diagnosis ladder against a real node,
+// once per eligible core, and logs every stage — the end-to-end check the
+// unit fakes cannot give. Env-gated like the other real-node tests;
+// -diag.control-sni (comma-separated) adds tls controls and -diag.bulk-url
+// overrides the bulk download. A node domain resolves through the default
+// DNS settings. No live TUN is assumed, so the tunnel is unmarked.
 //
-//	IRON_LINK_TEST_NODE_URL='vless://…' go test -tags '…' -run RealNodeDiagnose -v ./internal/engine/
+//	IRON_LINK_TEST_NODE_URL='vless://…' go test -tags '…' -run RealNodeDiagnose -v ./internal/engine/ \
+//	  -args -diag.control-sni=a.example.com,b.example.com
 func TestRealNodeDiagnose(t *testing.T) {
-	p := realNodeFromEnv(t)
-	var override *api.CoreType
-	if c := os.Getenv("IRON_LINK_TEST_CORE"); c != "" {
-		ct := api.CoreType(c)
-		override = &ct
-	}
-	core, err := ilproxy.SelectCore(p, api.CoreSingBox, override)
-	if err != nil {
-		t.Fatalf("select core: %v", err)
-	}
+	forEachRealNodeCore(t, diagnoseRealNode)
+}
+
+func diagnoseRealNode(t *testing.T, p ilproxy.Profile, core api.CoreType) {
 	SetNodeDNSSource(func() (Tunables, error) { return DefaultTunables(), nil })
 	t.Cleanup(func() { SetNodeDNSSource(nil) })
-
-	opts := DiagnoseOptions{StubSuffix: "realnode-diag", BulkURL: os.Getenv("IRON_LINK_TEST_BULK_URL")}
-	if s := os.Getenv("IRON_LINK_TEST_CONTROL_SNIS"); s != "" {
-		opts.ControlSNIs = strings.Split(s, ",")
-	}
+	opts := DiagnoseOptions{StubSuffix: "realnode-diag", BulkURL: *diagBulkURL, ControlSNIs: diagControlSNIs()}
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout+30*time.Second)
 	defer cancel()
 	d := DiagnoseNode(ctx, p, core, opts)

@@ -9,6 +9,9 @@ import (
 
 	M "github.com/sagernet/sing/common/metadata"
 	xcore "github.com/xtls/xray-core/core"
+
+	"ironlink/daemon/internal/api"
+	ilproxy "ironlink/daemon/internal/proxy"
 )
 
 // TestBridgeUDPDNS closes the plan §9 open item "UDP via core.DialUDP — wired
@@ -31,47 +34,53 @@ func TestBridgeUDPDNS(t *testing.T) {
 }
 
 // TestRealNodeUDPDNS is the same UDP round trip THROUGH A REAL NODE (the
-// protocol's own UDP encapsulation): part of the env-gated real-node suite.
+// protocol's own UDP encapsulation), once per eligible core: the packet path
+// of the session's selector into the node's outbound — native for sing-box,
+// core.DialUDP into xray for xray. Part of the env-gated real-node suite.
 func TestRealNodeUDPDNS(t *testing.T) {
-	v := realNodeFromEnv(t)
-	cfg, err := CompileXrayClient(v, "@il-xray-node-udp")
-	if err != nil {
-		t.Fatalf("CompileXrayClient: %v", err)
-	}
-	xinst, err := BuildXray(cfg)
-	if err != nil {
-		t.Fatalf("BuildXray: %v", err)
-	}
-	defer xinst.Close()
-
-	exchangeDNSOverBridge(t, xinst)
+	forEachRealNodeCore(t, func(t *testing.T, p ilproxy.Profile, core api.CoreType) {
+		sess, _ := startRealNodeSocks(t, p, core)
+		ob, ok := sess.box.Load().Outbound().Outbound(SelectorTag)
+		if !ok {
+			t.Fatalf("no %q outbound in the session", SelectorTag)
+		}
+		exchangeDNS(t, ob)
+	})
 }
 
-// exchangeDNSOverBridge sends a DNS A query to 8.8.8.8:53 through the bridge
-// outbound's packet path and asserts a matching response arrives.
+// exchangeDNSOverBridge runs exchangeDNS through the bridge outbound backed by
+// xinst.
 func exchangeDNSOverBridge(t *testing.T, xinst *xcore.Instance) {
 	t.Helper()
-	ob := &backendOutbound{typ: OutboundType, tag: "proxy", nodeID: singleNodeTag, be: newXrayBackend(xinst)}
+	exchangeDNS(t, &backendOutbound{typ: OutboundType, tag: "proxy", nodeID: singleNodeTag, be: newXrayBackend(xinst)})
+}
+
+// exchangeDNS sends a DNS A query to 8.8.8.8:53 through ob's packet path and
+// asserts a matching response arrives.
+func exchangeDNS(t *testing.T, ob interface {
+	ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error)
+}) {
+	t.Helper()
 	dest := M.ParseSocksaddr("8.8.8.8:53")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	pc, err := ob.ListenPacket(ctx, dest)
 	if err != nil {
-		t.Fatalf("ListenPacket (core.DialUDP): %v", err)
+		t.Fatalf("ListenPacket: %v", err)
 	}
 	defer pc.Close()
 
 	query := dnsQuery(0x4242, "google.com")
 	if _, err := pc.WriteTo(query, &net.UDPAddr{IP: net.IPv4(8, 8, 8, 8), Port: 53}); err != nil {
-		t.Fatalf("WriteTo through the bridge: %v", err)
+		t.Fatalf("WriteTo through the outbound: %v", err)
 	}
 
 	pc.SetReadDeadline(time.Now().Add(10 * time.Second))
 	buf := make([]byte, 1500)
 	n, _, err := pc.ReadFrom(buf)
 	if err != nil {
-		t.Fatalf("ReadFrom through the bridge: %v", err)
+		t.Fatalf("ReadFrom through the outbound: %v", err)
 	}
 	if n < 12 {
 		t.Fatalf("short DNS response: %d bytes", n)
