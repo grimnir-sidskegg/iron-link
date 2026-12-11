@@ -64,7 +64,9 @@ Windows installer, and attaches `update.json.draft`.
 
 `.github/workflows/publish-update.yml` fires when a signed manifest pair
 lands in `updates/` on `main`: it re-verifies the signature against the
-compiled-in public keys, refuses a non-increasing `seq`, uploads the pair to
+compiled-in public keys, refuses a `seq` that does not increase over the
+manifest before the last commit that changed it (`scripts/check-update-seq.sh`,
+which also runs locally from the repository root), uploads the pair to
 the matching release's assets, and mirrors it to the legacy `updates` branch
 for older builds. All workflow actions are pinned by commit SHA.
 

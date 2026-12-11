@@ -8,8 +8,9 @@ name: Publish update manifest
 #      public keys — a corrupted, mis-signed, or edited-after-signing pair
 #      turns into red CI here instead of a silent client-visible failure;
 #   2. refuse a seq that does not increase over the previous committed
-#      manifest (clients treat a lower seq as a rollback attack, and an equal
-#      seq would create two permanently-valid views);
+#      manifest — the one before the last commit that changed it
+#      (scripts/check-update-seq.sh); clients treat a lower seq as a rollback
+#      attack, and an equal seq would create two permanently-valid views;
 #   3. upload the verified pair as assets of the matching GitHub release, so
 #      releases/latest/download serves it (the daemon's fallback mirror URL);
 #   4. mirror it to the legacy "updates" branch — v0.2.0 daemons have only
@@ -37,7 +38,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          fetch-depth: 2 # HEAD^ carries the previous manifest for the seq gate
+          # Full history: the seq gate compares against the manifest before
+          # the last commit that changed it, which need not be HEAD^.
+          fetch-depth: 0
 
       - name: Install Go toolchain
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
@@ -52,18 +55,10 @@ jobs:
           IRON_LINK_UPDATE_SIG="$GITHUB_WORKSPACE/updates/update.json.minisig" \
           go test -count=1 -run '^TestVerifySignedFile$' -v ./internal/update
 
+      # Compares with the manifest before the last commit that changed it,
+      # so a push carrying several commits passes whatever their order.
       - name: Refuse a non-increasing seq
-        run: |
-          new=$(jq -er .seq updates/update.json)
-          if old=$(git show HEAD^:updates/update.json 2>/dev/null | jq -er .seq); then
-            if [ "$new" -le "$old" ]; then
-              echo "seq $new does not increase over the previous manifest ($old)" >&2
-              echo "clients reject a lower seq and an equal seq splits the view — bump it" >&2
-              exit 1
-            fi
-          else
-            echo "no previous manifest at HEAD^ — first publish, seq gate skipped"
-          fi
+        run: scripts/check-update-seq.sh updates/update.json
 
       # GitHub release assets are immutable by name: delete a stale
       # update.json/update.json.minisig first, then upload the new pair. The
