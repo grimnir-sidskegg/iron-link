@@ -7,9 +7,11 @@ own page, [`updates.md`](updates.md).
 ## Verification gates
 
 `scripts/check.sh` runs `go vet` + `go test` (including the Go side of the
-wire contract) and a 3-OS cross-build; `cd client-flutter && flutter analyze
-&& flutter test` covers the client. Run both before pushing daemon or wire
-changes.
+wire contract), a 3-OS cross-build and, when a Dart SDK is on `PATH`, a
+`dart format` check of the client; `cd client-flutter && flutter analyze
+&& flutter test` covers the rest of the client. Run both before pushing
+daemon, wire or client changes. Format client code with
+`dart format lib test` from `client-flutter/`.
 
 `contract/fixtures/` pins the wire protocol. Any protocol change updates the
 fixtures together with both language tables — Go in

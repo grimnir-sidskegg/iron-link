@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Local verification gate for the Go daemon (docs/maintaining.md).
-# Run this before committing daemon-go or wire changes:
+# Local verification gate for the Go daemon (docs/maintaining.md), plus the
+# client's formatting check. Run this before committing daemon-go, wire or
+# client changes:
 #   scripts/check.sh
 #
 # Covers: go vet (host and GOOS=windows — the service code is Windows-only and
@@ -31,5 +32,15 @@ for goos in linux windows darwin; do
   echo "   -- GOOS=${goos}"
   (cd daemon-go && CGO_ENABLED=0 GOOS="${goos}" go build -tags "$TAGS" ./...)
 done
+
+# The client's formatting. The SDK constraint is >= 3.7, so `dart format`
+# uses the tall style; a tree that drifts from it turns every later format
+# run into a whole-project diff. Skipped when no Dart SDK is installed.
+if command -v dart >/dev/null 2>&1; then
+  echo "== dart format (client-flutter, check only)"
+  (cd client-flutter && dart format --output=none --set-exit-if-changed lib test)
+else
+  echo "== dart format skipped (no dart on PATH)"
+fi
 
 echo "OK — all checks green"
