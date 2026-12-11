@@ -12,8 +12,8 @@ const (
 
 func diagnosisDoc() *DiagnosisInfo {
 	return &DiagnosisInfo{
-		Node: "tokyo", OK: false, FailedStage: "tls",
-		Verdict: "TLS blocked (tls): The network filters this node's SNI cdn.example.com; example.org passes.",
+		Node: "tokyo", OK: false, FailedStage: "bulk",
+		Verdict: "Traffic does not flow (bulk): " + fixtureFreezeHint,
 		Core:    "Xray",
 		Stages: []StageInfo{
 			{Stage: "config", OK: true, Status: "ok", DurationMs: 2, Detail: "xray accepts the node's configuration."},
@@ -29,10 +29,9 @@ func diagnosisDoc() *DiagnosisInfo {
 				Metrics: map[string]int64{"successes": 4, "tries": 5},
 			},
 			{
-				Stage: "tls", OK: false, Status: "fail", DurationMs: 5001,
-				Error:  fixtureTLSResetErr,
+				Stage: "tls", OK: true, Status: "warn", DurationMs: 5001,
 				Detail: "TLS to [2001:db8::1]:443 with sni=cdn.example.com fails.",
-				Hint:   fixtureSNIFiltering,
+				Hint:   fixtureTLSDowngraded + fixtureSNIFiltering,
 				Attempts: []StageAttempt{
 					{Target: "sni=cdn.example.com", Status: "fail", DurationMs: 5001, Error: fixtureTLSResetErr, ErrorKind: "reset"},
 					{Target: "no SNI", Status: "fail", DurationMs: 40, Error: "remote error: tls: handshake failure", ErrorKind: "tls_alert"},
@@ -78,3 +77,6 @@ func doctorDiagnosisDoc() *DiagnosisInfo {
 		},
 	}
 }
+
+const fixtureTLSDowngraded = "The test handshake was cut, but the tunnel's own handshake passed: " +
+	"the network filters this TLS fingerprint, not the node. "

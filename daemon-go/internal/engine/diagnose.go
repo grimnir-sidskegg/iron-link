@@ -196,6 +196,9 @@ func diagnoseNode(ctx context.Context, p proxy.Profile, core api.CoreType, opts 
 	px, tun := stageProxy(ctx, p, core, opts.StubSuffix, url, opts.TunExempt, deps.resolve, ec)
 	finishStage(&px)
 	d.Stages = append(d.Stages, px)
+	if px.Status == api.StageStatusOK {
+		downgradeTLSFailure(d.Stages)
+	}
 	if tun == nil {
 		d.Stages = append(d.Stages, skippedStage(StageBulk, "the proxy stage failed"))
 		return finishDiagnosis(d)
@@ -215,6 +218,23 @@ func diagnoseNode(ctx context.Context, p proxy.Profile, core api.CoreType, opts 
 	finishStage(&bulk)
 	d.Stages = append(d.Stages, bulk)
 	return finishDiagnosis(d)
+}
+
+// downgradeTLSFailure turns a failed tls stage into a warning once the proxy
+// stage has passed: the core's own handshake got through, so the failure only
+// shows that the test handshake (Go's TLS fingerprint, not the core's uTLS one)
+// is filtered, and the node itself is usable.
+func downgradeTLSFailure(stages []StageResult) {
+	for i := range stages {
+		s := &stages[i]
+		if s.Stage != StageTLS || s.Status != api.StageStatusFail {
+			continue
+		}
+		s.Status = api.StageStatusWarn
+		s.Hint = "The test handshake was cut, but the tunnel's own handshake passed: " +
+			"the network filters this TLS fingerprint, not the node. " + s.Hint
+		finishStage(s)
+	}
 }
 
 // finishStage derives OK from Status and drops a hint on a passing stage.

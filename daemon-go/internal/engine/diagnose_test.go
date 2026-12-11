@@ -246,3 +246,26 @@ func TestDiagnoseConfigStageCatchesBadSSKey(t *testing.T) {
 		t.Fatalf("config stage should name the key problem, got %+v", d.Stages)
 	}
 }
+
+// A failed tls stage is only a warning once the proxy stage passed: the core's
+// own handshake got through, so the node is usable and the diagnosis is OK.
+func TestDiagnoseTLSFailureDowngradedWhenProxyPasses(t *testing.T) {
+	stages := []StageResult{
+		{Stage: StageConfig, Status: api.StageStatusOK},
+		{Stage: StageTCP, Status: api.StageStatusOK},
+		{Stage: StageTLS, Status: api.StageStatusFail, Err: "connection reset by peer", Hint: "The network filters this node's SNI."},
+		{Stage: StageProxy, Status: api.StageStatusOK},
+	}
+	downgradeTLSFailure(stages)
+	d := finishDiagnosis(Diagnosis{Stages: stages})
+	if !d.OK || d.FailedStage != "" {
+		t.Fatalf("diagnosis OK=%v failed=%q, want OK", d.OK, d.FailedStage)
+	}
+	tls := d.Stages[2]
+	if tls.Status != api.StageStatusWarn || !tls.OK || tls.Err != "" {
+		t.Fatalf("tls stage = %+v, want an ok warning without error", tls)
+	}
+	if !strings.Contains(tls.Hint, "tunnel's own handshake passed") {
+		t.Fatalf("tls hint %q does not explain the downgrade", tls.Hint)
+	}
+}

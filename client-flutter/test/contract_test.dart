@@ -66,6 +66,7 @@ final requestCases = <String, Request>{
   ),
   'requests/traffic_destinations_all.json': const TrafficDestinationsRequest(),
   'requests/doctor.json': const DoctorRequest(),
+  'requests/doctor_node.json': const DoctorRequest(node: 'osaka-hy2'),
   'requests/doctor_nodes.json': const DoctorNodesRequest(),
   'requests/network_report.json': const NetworkReportRequest(),
   'requests/forwarding_check.json': const ForwardingCheckRequest(),
@@ -155,6 +156,36 @@ final requestCases = <String, Request>{
       updateViaDirect: true,
     ),
   ),
+  'requests/set_settings_diagnostics.json': SetSettingsRequest(
+    Settings(
+      logLevel: 'warn',
+      ipVersion: 'v4',
+      dns: DnsSettings(
+        servers: [DnsServer(type: 'udp', address: '1.1.1.1')],
+        strategy: 'ipv4_only',
+        viaTunnel: true,
+      ),
+      lanBypass: LanBypassSettings(
+        enabled: true,
+        cidrs: ['10.0.0.0/8', '192.168.0.0/16'],
+      ),
+      restoreOnStart: false,
+      subscriptionUserAgent: 'clash-verge/1.7',
+      socksPort: 1080,
+      tun: TunSettings(mtu: 9000, stack: 'system', strictRoute: false),
+      latencyProbe: ProbeSettings(
+        url: 'https://cp.cloudflare.com/generate_204',
+        budgetSecs: 20,
+      ),
+      autoUpdate: true,
+      updateViaTunnel: false,
+      updateViaDirect: true,
+      diagnostics: DiagnosticsSettings(
+        controlSnis: ['example.org', 'www.example.net'],
+        bulkUrl: 'https://example.com/bulk.bin',
+      ),
+    ),
+  ),
 };
 
 /// Response fixtures → assertions on the lenient decode.
@@ -225,9 +256,25 @@ final responseCases = <String, void Function(Response)>{
     final d = (r as DiagnosisResponse).diagnosis!;
     expect(d.node, 'tokyo');
     expect(d.ok, isFalse);
-    expect(d.failedStage, 'tls');
-    expect(d.stages, hasLength(2));
-    expect(d.stages[1].error, 'handshake timeout');
+    expect(d.failedStage, 'bulk');
+    expect(d.core, 'Xray');
+    expect(d.verdict, startsWith('Traffic does not flow'));
+    expect(d.stages.map((s) => s.stage), [
+      'config',
+      'tcp',
+      'tls',
+      'proxy',
+      'bulk',
+    ]);
+    final tcp = d.stages[1];
+    expect(tcp.status, 'warn');
+    expect(tcp.metrics['successes'], 4);
+    expect(tcp.attempts, hasLength(3));
+    expect(tcp.attempts[1].errorKind, 'timeout');
+    expect(tcp.attempts[2].status, 'skipped');
+    expect(d.stages[2].status, 'warn');
+    expect(d.stages[2].attempts.last.note, 'certificate: example.org');
+    expect(d.stages[4].metrics['stalled_at'], 16384);
   },
   'responses/app_traffic.json': (r) {
     final apps = (r as AppTrafficResponse).apps;
@@ -286,7 +333,13 @@ final responseCases = <String, void Function(Response)>{
   },
   'responses/doctor_report.json': (r) {
     final checks = (r as DoctorReportResponse).checks;
-    expect(checks, hasLength(2));
+    expect(checks, hasLength(3));
+    expect(checks[2].id, 'clock');
+    final diag = r.diagnosis!;
+    expect(diag.node, 'osaka-hy2');
+    expect(diag.ok, isTrue);
+    expect(diag.stages[1].status, 'skipped');
+    expect(diag.stages[4].metrics['bytes'], 524288);
     final internet = checks[0];
     expect(internet.id, 'internet');
     expect(internet.status, 'warn');
