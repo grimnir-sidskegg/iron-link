@@ -23,6 +23,32 @@ variables and skip themselves otherwise; anything byte-exact under a
 signature or hash (`updates/`, the update testdata) is pinned `-text` in
 `.gitattributes` so a CRLF checkout cannot break verification.
 
+## Session load checks
+
+`daemon-go/cmd/iron-link-daemon/stress_*_test.go` hold a stress and soak
+suite that drives the manager and both embedded cores in SOCKS mode against
+mock nodes and an HTTP target on 127.0.0.1. Nothing leaves the host. The short
+workload (about 15 s) runs as part of `scripts/check.sh`; `-short` skips it.
+The long mode is opt-in (run from `daemon-go/`):
+
+```sh
+IRON_LINK_SOAK=1 go test -tags "with_gvisor,with_utls,with_clash_api,with_quic" \
+  -run '^TestSession(Soak|Stress)$' -v -timeout 60m ./cmd/iron-link-daemon/
+```
+
+`IRON_LINK_SOAK_CYCLES`, `IRON_LINK_STRESS_CONNS` and `IRON_LINK_STRESS_SECS`
+override the long-mode cycle count, worker count and storm duration. A leak
+failure prints the baseline and current goroutine / descriptor / heap figures
+and the largest goroutine stack groups.
+
+Throughput (direct vs the xray bridge, native VLESS and native Shadowsocks;
+MB/s, no thresholds):
+
+```sh
+go test -tags "with_gvisor,with_utls,with_clash_api,with_quic" -run '^$' \
+  -bench '^BenchmarkSessionThroughput$' ./cmd/iron-link-daemon/
+```
+
 ## CI
 
 `.github/workflows/build.yml` runs on manual dispatch (the normal path —
