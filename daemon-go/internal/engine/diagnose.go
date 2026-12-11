@@ -134,7 +134,7 @@ func skippedStage(s Stage, why string) StageResult {
 
 func diagnoseNode(ctx context.Context, p proxy.Profile, core api.CoreType, opts DiagnoseOptions, deps diagDeps) Diagnosis {
 	d := Diagnosis{Core: core}
-	ec := errorContext{core: core, reality: isReality(p)}
+	ec := errorContext{core: core, reality: isReality(p), hysteria: p.ServerNetwork() == "udp"}
 
 	// config first: a structurally invalid node can never dial, so name
 	// THAT instead of a downstream network failure.

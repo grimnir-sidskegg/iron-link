@@ -102,6 +102,7 @@ func TestErrorCatalog(t *testing.T) {
 	xray := errorContext{core: api.CoreXray, reality: true}
 	sb := errorContext{core: api.CoreSingBox, reality: true}
 	sbPlain := errorContext{core: api.CoreSingBox}
+	xrayHy2 := errorContext{core: api.CoreXray, hysteria: true}
 	cases := []struct {
 		err  string
 		ec   errorContext
@@ -118,6 +119,7 @@ func TestErrorCatalog(t *testing.T) {
 		{"io: read/write on closed pipe", sbPlain, ""},
 		{"authentication failed, status code: 404", sbPlain, "hysteria_auth"},
 		{"auth failed code 404", xray, "hysteria_auth"},
+		{`warm-up: Get "https://www.example.com/generate_204": io: read/write on closed pipe`, xrayHy2, "xray_hysteria_closed"},
 		{"peer cert is unrecognized (against pinnedPeerCertSha256)", xray, "cert_pin_mismatch"},
 		{"tls: failed to verify certificate: x509: certificate signed by unknown authority", sbPlain, "cert_verify"},
 		{"read tcp 198.51.100.7:443: connection reset by peer", xray, "reset"},

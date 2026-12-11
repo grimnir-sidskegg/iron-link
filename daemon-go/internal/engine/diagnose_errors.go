@@ -120,8 +120,9 @@ type errorPattern struct {
 
 // errorContext is what a catalog entry may condition on.
 type errorContext struct {
-	core    api.CoreType
-	reality bool
+	core     api.CoreType
+	reality  bool
+	hysteria bool
 }
 
 // errorCatalog maps known raw core errors to a likely cause. The first
@@ -151,6 +152,16 @@ var errorCatalog = []errorPattern{
 		id:      "hysteria_auth",
 		needles: []string{"authentication failed, status code", "auth failed code"},
 		hint:    "The Hysteria server rejected the password: the node's password is wrong or the account is disabled or expired.",
+	},
+	{
+		// xray's hysteria client reports a rejected password, a failed pin or
+		// a QUIC handshake that never completed as one closed pipe, without
+		// the server's status code.
+		id:      "xray_hysteria_closed",
+		needles: []string{"read/write on closed pipe"},
+		when:    func(c errorContext) bool { return c.core == api.CoreXray && c.hysteria },
+		hint: "xray's Hysteria handshake did not complete: the password or certificate pin is wrong, or the server's UDP port " +
+			"is unreachable from this network. Run the node on sing-box to see the server's own answer.",
 	},
 	{
 		id:      "cert_pin_mismatch",
