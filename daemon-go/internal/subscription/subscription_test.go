@@ -69,6 +69,42 @@ func TestParsePlainAndGarbage(t *testing.T) {
 	}
 }
 
+// TestParseSkipsUnsupportedTransport: a share link whose type= names a
+// transport the parser does not support is skipped as unrecognized, never
+// imported as a TCP node, and the remaining lines still import. Missing or
+// empty type= keeps meaning TCP.
+func TestParseSkipsUnsupportedTransport(t *testing.T) {
+	bad := []string{
+		"vless://99f2c0dc-a8e3-49f4-89b9-b3b54f1cad3a@198.51.100.10:443?type=httpupgrade&path=%2F#bad-vless-hu",
+		"vless://99f2c0dc-a8e3-49f4-89b9-b3b54f1cad3a@198.51.100.11:443?type=no-such-transport#bad-vless-junk",
+		"trojan://secret@198.51.100.12:443?security=tls&sni=example.com&type=kcp#bad-trojan-kcp",
+	}
+	emptyType := "vless://99f2c0dc-a8e3-49f4-89b9-b3b54f1cad3a@198.51.100.13:443?type=#empty-type"
+	trojanTCP := "trojan://secret@198.51.100.14:443?security=tls&sni=example.com#trojan-tcp"
+	body := strings.Join(append(append([]string{linkA}, bad...), emptyType, trojanTCP, linkB), "\n")
+
+	for _, link := range bad {
+		if _, err := proxy.ParseURL(link); err == nil || !strings.Contains(err.Error(), "transport") {
+			t.Errorf("%s: err = %v, want an unsupported-transport error", link, err)
+		}
+	}
+	o, err := Parse(body, "s", FormatAuto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, n := range o.Nodes {
+		names = append(names, n.DisplayName())
+	}
+	want := []string{"node-a", "empty-type", "trojan-tcp", "node-b"}
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Errorf("imported %v, want %v", names, want)
+	}
+	if o.Entries != 7 || o.Unrecognized != 3 {
+		t.Errorf("accounting = %d entries / %d unrecognized, want 7/3", o.Entries, o.Unrecognized)
+	}
+}
+
 func TestParseBase64VariantsAndBOM(t *testing.T) {
 	plain := linkA + "\n" + linkB
 	encodings := map[string]*base64.Encoding{
