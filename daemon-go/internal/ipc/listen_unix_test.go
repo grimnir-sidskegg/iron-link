@@ -91,3 +91,34 @@ func TestListenUnixPermsAndStale(t *testing.T) {
 	}
 	l2.Close()
 }
+
+func TestMkdirOwnedChownsOnlyCreatedDirs(t *testing.T) {
+	base := t.TempDir()
+	existing := filepath.Join(base, "Application Support")
+	if err := os.Mkdir(existing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(existing, "iron-link", "run")
+
+	var got []string
+	if err := mkdirOwned(target, func(d string) error { got = append(got, d); return nil }); err != nil {
+		t.Fatalf("mkdirOwned: %v", err)
+	}
+	want := []string{filepath.Join(existing, "iron-link"), target}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("chowned %v, want %v (outermost first, existing parents untouched)", got, want)
+	}
+	fi, err := os.Stat(target)
+	if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("target = %v %v, want a 0700 dir", fi, err)
+	}
+
+	// Already there: nothing is created, nothing is chowned.
+	got = nil
+	if err := mkdirOwned(target, func(d string) error { got = append(got, d); return nil }); err != nil {
+		t.Fatalf("mkdirOwned (existing): %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("chowned %v for an existing dir, want none", got)
+	}
+}

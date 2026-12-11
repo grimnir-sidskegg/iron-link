@@ -35,10 +35,11 @@ as_user() {
     if [ "$(id -u)" = "$U_UID" ]; then "$@"; else sudo -u "$U" -- "$@"; fi
 }
 
-# The daemon creates a missing config dir itself, but as root 0700 — the user
-# then cannot reach the socket inside it. Create it (or repair one left behind
-# that way) owned by the user, 0700, before the daemon starts. Only the dir
-# itself is touched; its contents (config, state, log) are kept as they are.
+# The daemon hands a config dir it creates to the user, but older daemons
+# left it root 0700 — the user then cannot reach the socket inside it. Create
+# it (or repair one left behind that way) owned by the user, 0700, before the
+# daemon starts. Only the dir itself is touched; its contents (config, state,
+# log) are kept as they are.
 prepare_config_dir() {
     sudo mkdir -p "$CONFIG_DIR"
     sudo chown "$U_UID:$U_GID" "$CONFIG_DIR"

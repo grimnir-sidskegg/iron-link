@@ -84,7 +84,12 @@ func configRoot() string {
 // membership — the unprivileged client, a member of that group, connects while
 // the socket stays unreachable to everyone else.
 func Listen(addr string) (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(addr), 0o700); err != nil {
+	uid, gid, underSudo := sudoIDs(os.Getenv)
+	chownNew := func(string) error { return nil }
+	if os.Geteuid() == 0 && underSudo {
+		chownNew = func(dir string) error { return os.Chown(dir, uid, gid) }
+	}
+	if err := mkdirOwned(filepath.Dir(addr), chownNew); err != nil {
 		return nil, err
 	}
 	if err := os.Remove(addr); err != nil && !os.IsNotExist(err) {
@@ -94,7 +99,6 @@ func Listen(addr string) (net.Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	uid, gid, underSudo := sudoIDs(os.Getenv)
 	if err := os.Chmod(addr, socketMode(os.Geteuid(), os.Getegid(), underSudo)); err != nil {
 		l.Close()
 		return nil, err
@@ -136,4 +140,38 @@ func sudoIDs(getenv func(string) string) (uid, gid int, ok bool) {
 		return 0, 0, false
 	}
 	return u, g, true
+}
+
+// mkdirOwned creates dir and any missing parents (0700) and passes each
+// directory it created, outermost first, to chown. Existing directories are
+// left as they are.
+//
+// A root daemon started for a user (SUDO_UID/SUDO_GID, e.g. the macOS
+// LaunchDaemon) whose socket sits in that user's config dir would otherwise
+// create the dir as root 0700, and the user could not reach the socket
+// inside it even though the socket itself is chowned to them.
+func mkdirOwned(dir string, chown func(string) error) error {
+	var created []string
+	for d := filepath.Clean(dir); ; {
+		if _, err := os.Stat(d); err == nil {
+			break
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		created = append(created, d)
+		parent := filepath.Dir(d)
+		if parent == d {
+			break
+		}
+		d = parent
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	for i := len(created) - 1; i >= 0; i-- {
+		if err := chown(created[i]); err != nil {
+			return fmt.Errorf("chown %s to the invoking user: %w", created[i], err)
+		}
+	}
+	return nil
 }
