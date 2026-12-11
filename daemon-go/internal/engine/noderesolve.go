@@ -18,6 +18,10 @@
 //   - with no session (latency probes and diagnosis while idle), a DNS-only
 //     box built from the stored settings (SetNodeDNSSource).
 //
+// The node diagnosis (stageTCP), the camouflage probe and the sing-box latency
+// probe resolve node domains through resolveNode as well (injected as a
+// nodeResolver), so they test the address the session dials.
+//
 // There is no fallback to a hardcoded public resolver or to the OS resolver:
 // when neither source is available, or the lookup fails, the dial fails with
 // an error naming the node domain, logged to the daemon log.
@@ -29,8 +33,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -261,4 +267,61 @@ func resolveNode(ctx context.Context, domain string) ([]netip.Addr, error) {
 		return nil, err
 	}
 	return addrs, nil
+}
+
+// nodeResolver resolves a node server domain to its addresses in the DNS
+// settings' strategy order. resolveNode is the daemon's; the diagnosis stages
+// and probes take it as a parameter so tests can inject a fake.
+type nodeResolver func(ctx context.Context, domain string) ([]netip.Addr, error)
+
+// nodeAddrs returns a node server's addresses: a literal IP as is, a domain
+// through resolve. An empty answer is an error.
+func nodeAddrs(ctx context.Context, resolve nodeResolver, host string) ([]netip.Addr, error) {
+	if a, err := netip.ParseAddr(host); err == nil {
+		return []netip.Addr{a.Unmap()}, nil
+	}
+	addrs, err := resolve(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	if len(addrs) == 0 {
+		return nil, fmt.Errorf("resolve node %s: empty answer", host)
+	}
+	return addrs, nil
+}
+
+// dialNodeTCP connects to a node server TUN-exempt (markControl: own-output
+// fwmark on Linux, interface-bind off Linux). A domain is resolved through
+// resolve — the same DNS the session dials the node with — and the addresses
+// are tried in its order, every one but the last bounded by
+// nodeAddrAttemptTimeout, like the xray dialer. It returns the connection and
+// the address it reached or, on a dial failure, the last address tried (zero
+// when the lookup failed).
+func dialNodeTCP(ctx context.Context, resolve nodeResolver, host string, port uint16, timeout time.Duration) (net.Conn, netip.AddrPort, error) {
+	addrs, err := nodeAddrs(ctx, resolve, host)
+	if err != nil {
+		return nil, netip.AddrPort{}, err
+	}
+	dialer := &net.Dialer{Timeout: timeout, Control: markControl}
+	var (
+		msgs []string
+		last netip.AddrPort
+	)
+	for i, a := range addrs {
+		last = netip.AddrPortFrom(a, port)
+		actx, cancel := ctx, context.CancelFunc(func() {})
+		if i < len(addrs)-1 {
+			actx, cancel = context.WithTimeout(ctx, min(timeout, nodeAddrAttemptTimeout))
+		}
+		conn, err := dialer.DialContext(actx, "tcp", last.String())
+		cancel()
+		if err == nil {
+			return conn, last, nil
+		}
+		msgs = append(msgs, err.Error())
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, last, errors.New(strings.Join(msgs, "; "))
 }

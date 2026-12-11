@@ -297,7 +297,7 @@ const (
 // SNI, verifies the front's cert, then pulls the decoy past ~16KB watching for
 // the silent freeze that kills real traffic even when the handshake looks fine.
 type CamouflageReport struct {
-	Address    string // server:port probed
+	Address    string // server:port probed, plus " (ip)" when the server is a domain
 	SNI        string // camouflage SNI ("" when the node carries no TLS layer)
 	TCPOK      bool   // TCP connect to the node succeeded
 	TLSOK      bool   // TLS handshake + cert verified for the SNI
@@ -324,28 +324,51 @@ func HasCamouflage(p proxy.Profile) bool {
 
 // ProbeCamouflage runs the direct camouflage probe for one node. READ-ONLY; it
 // authenticates nothing (an unkeyed client sees exactly what the censor sees).
+//
+// A node domain resolves through the DNS settings (resolveNode) — the address
+// the session dials — and Address then names the IP probed as well.
 func ProbeCamouflage(ctx context.Context, p proxy.Profile) CamouflageReport {
+	return probeCamouflage(ctx, p, resolveNode)
+}
+
+// probeCamouflage is ProbeCamouflage with the node-domain resolver injected. A
+// failed lookup is reported as the TCP stage's failure.
+func probeCamouflage(ctx context.Context, p proxy.Profile, resolve nodeResolver) CamouflageReport {
 	sni, _ := p.CamouflageSNI()
-	addr := net.JoinHostPort(p.ServerAddress(), strconv.Itoa(int(p.ServerPort())))
-	r := CamouflageReport{Address: addr, SNI: sni}
+	host := p.ServerAddress()
+	r := CamouflageReport{Address: net.JoinHostPort(host, strconv.Itoa(int(p.ServerPort()))), SNI: sni}
 	// Dial the node IP, TLS to the front with the camouflage SNI (cert-verified;
 	// a torn front / DPI on the handshake fails here), then pull the decoy past
 	// the freeze threshold. An SNI-less node is probed handshake-only.
-	r.TCPOK, r.TLSOK, r.HTTPStatus, r.BytesRead, r.Frozen, r.Err =
-		dialVerifyFetch(ctx, addr, sni, sni, "/")
+	raw, dialed, err := dialNodeTCP(ctx, resolve, host, p.ServerPort(), doctorDialTimeout)
+	if dialed.IsValid() && dialed.Addr().String() != host {
+		r.Address += " (" + dialed.Addr().String() + ")"
+	}
+	if err != nil {
+		r.Err = err.Error()
+		return r
+	}
+	r.TCPOK = true
+	r.TLSOK, r.HTTPStatus, r.BytesRead, r.Frozen, r.Err = verifyFetch(ctx, raw, sni, sni, "/")
 	return r
 }
 
 // dialVerifyFetch is the shared probe primitive: TCP-connect to addr
-// (TUN-exempt), TLS-handshake with serverName (cert-verified unless empty), then
-// GET path and pull the body past the 16KB threshold watching for the freeze.
-// Used by the camouflage and provider-reachability probes.
+// (TUN-exempt), then verifyFetch. Used by the provider-reachability probes.
 func dialVerifyFetch(ctx context.Context, addr, serverName, host, path string) (tcpOK, tlsOK bool, status, n int, frozen bool, errMsg string) {
 	dialer := probeDialer(doctorDialTimeout)
 	raw, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return false, false, 0, 0, false, err.Error()
 	}
+	tlsOK, status, n, frozen, errMsg = verifyFetch(ctx, raw, serverName, host, path)
+	return true, tlsOK, status, n, frozen, errMsg
+}
+
+// verifyFetch TLS-handshakes over raw with serverName (cert-verified unless
+// empty), then GETs path and pulls the body past the 16KB threshold watching
+// for the freeze. It closes raw.
+func verifyFetch(ctx context.Context, raw net.Conn, serverName, host, path string) (tlsOK bool, status, n int, frozen bool, errMsg string) {
 	defer raw.Close()
 
 	cfg := &tls.Config{ServerName: serverName}
@@ -354,13 +377,13 @@ func dialVerifyFetch(ctx context.Context, addr, serverName, host, path string) (
 	}
 	conn := tls.Client(raw, cfg)
 	hctx, cancel := context.WithTimeout(ctx, doctorDialTimeout)
-	err = conn.HandshakeContext(hctx)
+	err := conn.HandshakeContext(hctx)
 	cancel()
 	if err != nil {
-		return true, false, 0, 0, false, err.Error()
+		return false, 0, 0, false, err.Error()
 	}
 	status, n, frozen, errMsg = fetchHTTP(conn, host, path)
-	return true, true, status, n, frozen, errMsg
+	return true, status, n, frozen, errMsg
 }
 
 // fetchHTTP issues a GET (padded so the connection carries >16KB regardless of

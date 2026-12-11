@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"runtime"
 	"time"
 
@@ -51,30 +52,22 @@ import (
 // interface, escaping the live TUN the cross-OS way — the same bind sing-box
 // applies to its own outbounds and the daemon's other dials get
 // (dialmark_other.go), with no per-node route change.
+//
+// A domain server is resolved before the box is built, through the DNS
+// settings (resolveNode: the live session's DNS router, else the DNS-only box
+// built from the stored settings), and handed to the box as a hosts DNS server
+// its outbound resolves the node with. The box keeps no DNS of its own — left
+// alone it would ask the OS resolver — and the outbound still carries the
+// domain, so whatever the protocol derives from it (a default SNI) is
+// unchanged. A failed lookup fails the probe.
 func ProbeLatencySingBox(ctx context.Context, p proxy.Profile, url string, tunExempt bool) (time.Duration, error) {
-	ob, err := p.SingBoxOutbound("probe")
-	if err != nil {
-		return 0, fmt.Errorf("compile probe outbound: %w", err)
-	}
-	if tunExempt && runtime.GOOS == "linux" {
-		ob["routing_mark"] = AutoRedirectOutputMark
-	}
+	return probeLatencySingBox(ctx, p, url, tunExempt, resolveNode)
+}
 
-	cfgMap := map[string]any{
-		"log":       map[string]any{"disabled": true},
-		"outbounds": []any{ob},
-	}
-	// Off Linux there is no routing_mark, so under a live TUN enable
-	// auto_detect_interface: it binds the outbound's OWN dials (the underlay to
-	// the node server) to the physical default interface — excluding the live TUN
-	// exactly as sing-box keeps its own outbounds from looping. This is the
-	// cross-OS analogue of the markControl interface-bind the doctor probes use,
-	// so any node, a member of the session or not, probes the real path.
-	if tunExempt && runtime.GOOS != "linux" {
-		cfgMap["route"] = map[string]any{"auto_detect_interface": true}
-	}
-
-	cfg, err := json.Marshal(cfgMap)
+// probeLatencySingBox is ProbeLatencySingBox with the node-domain resolver
+// injected.
+func probeLatencySingBox(ctx context.Context, p proxy.Profile, url string, tunExempt bool, resolve nodeResolver) (time.Duration, error) {
+	cfg, err := singBoxProbeConfig(ctx, p, tunExempt, resolve)
 	if err != nil {
 		return 0, err
 	}
@@ -91,6 +84,68 @@ func ProbeLatencySingBox(ctx context.Context, p proxy.Profile, url string, tunEx
 		return 0, fmt.Errorf("probe outbound %q not constructed", "probe")
 	}
 	return probeThroughSingBox(ctx, outbound, url)
+}
+
+// probeNodeDNSTag tags the probe box's hosts DNS server carrying the node
+// domain's addresses.
+const probeNodeDNSTag = "node"
+
+// singBoxProbeConfig compiles the probe box's config: the node's outbound, the
+// TUN exemption when tunExempt, and for a domain server its addresses from
+// resolve as a hosts DNS server (route.default_domain_resolver). The answer
+// arrives filtered and ordered by the settings' strategy; the resolver's
+// prefer_ipv6 / prefer_ipv4 follows its first address so the outbound dials
+// in that order.
+func singBoxProbeConfig(ctx context.Context, p proxy.Profile, tunExempt bool, resolve nodeResolver) ([]byte, error) {
+	ob, err := p.SingBoxOutbound("probe")
+	if err != nil {
+		return nil, fmt.Errorf("compile probe outbound: %w", err)
+	}
+	if tunExempt && runtime.GOOS == "linux" {
+		ob["routing_mark"] = AutoRedirectOutputMark
+	}
+
+	cfgMap := map[string]any{
+		"log":       map[string]any{"disabled": true},
+		"outbounds": []any{ob},
+	}
+	// Off Linux there is no routing_mark, so under a live TUN enable
+	// auto_detect_interface: it binds the outbound's OWN dials (the underlay to
+	// the node server) to the physical default interface — excluding the live TUN
+	// exactly as sing-box keeps its own outbounds from looping. This is the
+	// cross-OS analogue of the markControl interface-bind the doctor probes use,
+	// so any node, a member of the session or not, probes the real path.
+	route := map[string]any{}
+	if tunExempt && runtime.GOOS != "linux" {
+		route["auto_detect_interface"] = true
+	}
+
+	// A hosts server answers from memory: it opens no socket, so it needs no
+	// TUN exemption of its own.
+	if server, _ := ob["server"].(string); server != "" {
+		if _, err := netip.ParseAddr(server); err != nil {
+			addrs, err := nodeAddrs(ctx, resolve, server)
+			if err != nil {
+				return nil, err
+			}
+			strategy := "prefer_ipv4"
+			if addrs[0].Is6() {
+				strategy = "prefer_ipv6"
+			}
+			cfgMap["dns"] = map[string]any{"servers": []any{map[string]any{
+				"type": "hosts", "tag": probeNodeDNSTag,
+				"predefined": map[string]any{server: addrs},
+			}}}
+			route["default_domain_resolver"] = map[string]any{
+				"server": probeNodeDNSTag, "strategy": strategy,
+			}
+		}
+	}
+	if len(route) > 0 {
+		cfgMap["route"] = route
+	}
+
+	return json.Marshal(cfgMap)
 }
 
 // probeThroughSingBox times an established-tunnel round trip to url through a

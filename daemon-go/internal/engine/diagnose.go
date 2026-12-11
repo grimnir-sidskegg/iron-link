@@ -27,8 +27,6 @@ package engine
 
 import (
 	"context"
-	"net"
-	"strconv"
 	"time"
 
 	"ironlink/daemon/internal/api"
@@ -76,7 +74,16 @@ type Diagnosis struct {
 // The tcp stage applies only to TCP-fronted nodes: a QUIC node (ServerNetwork
 // "udp") has no TCP socket to connect, so it runs the single proxy stage — the
 // QUIC tunnel round trip — which is its reachability-and-works verdict.
+//
+// A node domain resolves through the DNS settings (resolveNode), as the
+// session's own dial of the node does, so the diagnosis tests the address the
+// session would use.
 func DiagnoseNode(ctx context.Context, p proxy.Profile, core api.CoreType, stubSuffix, url string, tunExempt bool) Diagnosis {
+	return diagnoseNode(ctx, p, core, stubSuffix, url, tunExempt, resolveNode)
+}
+
+// diagnoseNode is DiagnoseNode with the node-domain resolver injected.
+func diagnoseNode(ctx context.Context, p proxy.Profile, core api.CoreType, stubSuffix, url string, tunExempt bool, resolve nodeResolver) Diagnosis {
 	var d Diagnosis
 
 	// config first: a structurally invalid node (bad cipher/key, missing Reality
@@ -89,7 +96,7 @@ func DiagnoseNode(ctx context.Context, p proxy.Profile, core api.CoreType, stubS
 	}
 
 	if p.ServerNetwork() == "tcp" {
-		tcp := stageTCP(ctx, p)
+		tcp := stageTCP(ctx, p, resolve)
 		d.Stages = append(d.Stages, tcp)
 		if !tcp.OK {
 			d.FailedStage = StageTCP
@@ -97,7 +104,7 @@ func DiagnoseNode(ctx context.Context, p proxy.Profile, core api.CoreType, stubS
 		}
 	}
 
-	px := stageProxy(ctx, p, core, stubSuffix, url, tunExempt)
+	px := stageProxy(ctx, p, core, stubSuffix, url, tunExempt, resolve)
 	d.Stages = append(d.Stages, px)
 	if !px.OK {
 		d.FailedStage = StageProxy
@@ -124,18 +131,17 @@ func stageConfig(p proxy.Profile, core api.CoreType) StageResult {
 	return res
 }
 
-// stageTCP dials the node's bare server:port TUN-exempt (probeDialer: own-output
+// stageTCP dials the node's bare server:port TUN-exempt (dialNodeTCP: own-output
 // fwmark on Linux, interface-bind off Linux), so it measures endpoint
-// reachability even under an active TUN. A domain address resolves through the
-// exempt resolver too, so the DNS that picks the IP is not captured by the
-// tunnel's hijack-dns either.
-func stageTCP(ctx context.Context, p proxy.Profile) StageResult {
+// reachability even under an active TUN. A domain address resolves through
+// resolve — the DNS settings, via the live session's DNS router or the idle
+// settings-built resolver — so the stage connects to the address the session
+// dials; a failed lookup fails the stage.
+func stageTCP(ctx context.Context, p proxy.Profile, resolve nodeResolver) StageResult {
 	res := StageResult{Stage: StageTCP}
-	addr := net.JoinHostPort(p.ServerAddress(), strconv.Itoa(int(p.ServerPort())))
-	dialer := probeDialer(tcpStageTimeout)
 
 	start := time.Now()
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	conn, _, err := dialNodeTCP(ctx, resolve, p.ServerAddress(), p.ServerPort(), tcpStageTimeout)
 	res.DurationMs = time.Since(start).Milliseconds()
 	if err != nil {
 		res.Err = err.Error()
@@ -151,7 +157,10 @@ func stageTCP(ctx context.Context, p proxy.Profile) StageResult {
 // Success = the proxy genuinely carries traffic. Sing-box-routed nodes go
 // through an ephemeral sing-box; xray-routed nodes through an ephemeral xray. A
 // failure means the tunnel could not open.
-func stageProxy(ctx context.Context, p proxy.Profile, core api.CoreType, stubSuffix, url string, tunExempt bool) StageResult {
+//
+// The xray probe resolves a node domain in its dialer (resolveNode); the
+// sing-box probe takes resolve.
+func stageProxy(ctx context.Context, p proxy.Profile, core api.CoreType, stubSuffix, url string, tunExempt bool, resolve nodeResolver) StageResult {
 	res := StageResult{Stage: StageProxy}
 
 	var (
@@ -161,7 +170,7 @@ func stageProxy(ctx context.Context, p proxy.Profile, core api.CoreType, stubSuf
 	if core == api.CoreXray {
 		d, err = ProbeLatency(ctx, p, stubSuffix, url)
 	} else {
-		d, err = ProbeLatencySingBox(ctx, p, url, tunExempt)
+		d, err = probeLatencySingBox(ctx, p, url, tunExempt, resolve)
 	}
 	if err != nil {
 		res.Err = err.Error()
