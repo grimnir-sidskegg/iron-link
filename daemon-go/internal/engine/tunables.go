@@ -33,7 +33,9 @@ type Tunables struct {
 	// bypass disabled (exclude nothing). NB: the RFC1918 IPv4 ranges are NOT
 	// here — they are steered direct by the immutable private-direct route rule
 	// (route.go privateDirectCIDRs), so DNS aimed at a LAN resolver enters the
-	// TUN and is hijacked rather than route-excluded (and thus leaked).
+	// TUN and is hijacked rather than route-excluded (and thus leaked). macOS
+	// reaches the directly connected subnet outside the TUN regardless; there
+	// the system resolver is pointed into the TUN instead (sysdns_darwin.go).
 	LanBypass []string
 	// TUN inbound knobs.
 	TunMTU      int

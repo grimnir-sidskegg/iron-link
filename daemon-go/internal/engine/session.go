@@ -26,6 +26,9 @@ type Session struct {
 	// resolver is the box's node-domain resolver, published in
 	// sessionResolver while the session runs.
 	resolver *boxResolver
+	// sysDNS points the OS resolver into the TUN while the session runs
+	// (macOS only; sysdns_darwin.go). nil when not attached.
+	sysDNS *systemDNS
 }
 
 // StartOptions are the per-session instrumentation hooks (§6).
@@ -94,6 +97,17 @@ func StartWithOptions(singBoxCfg, xrayCfg []byte, opts StartOptions) (*Session, 
 		_ = closeBackends(backends)
 		return nil, fmt.Errorf("start sing-box (open TUN — needs root?): %w", err)
 	}
+	// With the TUN up, route the OS resolver into it so the session's DNS
+	// settings apply to system lookups too. A failure leaves the session as
+	// it was before this hook existed (system DNS may bypass the TUN), so it
+	// is logged, not fatal.
+	if hasTunInbound(b) {
+		sd, err := attachSystemDNS(tunDNSAddrs(singBoxCfg))
+		if err != nil {
+			opts.Logger.Warnf("system DNS not routed into the TUN: %v", err)
+		}
+		s.sysDNS = sd
+	}
 	s.box.Store(b)
 	return s, nil
 }
@@ -143,6 +157,10 @@ func (s *Session) Close() error {
 	if s.resolver != nil {
 		s.resolver.running.Store(false)
 	}
+	// Release the OS resolver BEFORE the TUN goes: once the box closes, the
+	// in-TUN resolver address is gone and every system lookup would hang.
+	s.sysDNS.detach()
+	s.sysDNS = nil
 	var errs []error
 	if b := s.box.Swap(nil); b != nil {
 		if err := b.Close(); err != nil {

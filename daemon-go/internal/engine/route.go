@@ -138,7 +138,9 @@ func (p *SessionPlan) compileRule(r routing.Rule) (map[string]any, error) {
 // resolver (e.g. 192.168.1.1) is captured by the DNS hijack instead of
 // bypassing our stack entirely and hitting a poisoning/stale resolver. Because
 // they no longer route-exclude, this traffic now enters the TUN; steering its
-// NON-DNS part direct here keeps LAN devices/printers reachable.
+// NON-DNS part direct here keeps LAN devices/printers reachable. On macOS the
+// directly connected subnet's own route still wins over auto_route, so the
+// system resolver is pointed into the TUN separately (sysdns_darwin.go).
 var privateDirectCIDRs = []any{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
 
 // routeBlock assembles the sing-box `route` for this plan: the system rules
