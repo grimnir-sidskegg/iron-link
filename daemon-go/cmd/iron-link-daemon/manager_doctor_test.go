@@ -498,8 +498,9 @@ func TestNodeHealthCheck(t *testing.T) {
 	ok := nodeHealthCheck("ss-tokyo", engine.Diagnosis{
 		OK: true,
 		Stages: []engine.StageResult{
-			{Stage: engine.StageTCP, OK: true, DurationMs: 12},
-			{Stage: engine.StageProxy, OK: true, DurationMs: 88},
+			{Stage: engine.StageTCP, Status: "ok", OK: true, DurationMs: 12},
+			{Stage: engine.StageProxy, Status: "ok", OK: true, DurationMs: 88},
+			{Stage: engine.StageBulk, Status: "skipped", Detail: "not run in this check"},
 		},
 	})
 	if ok.ID != "node_health" || ok.Status != "ok" || !strings.Contains(ok.Summary, "88 ms") {

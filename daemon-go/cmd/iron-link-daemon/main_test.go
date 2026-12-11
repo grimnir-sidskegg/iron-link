@@ -482,10 +482,10 @@ func TestManagerDiagnose(t *testing.T) {
 		t.Errorf("refused endpoint must fail at tcp, got %q: %+v", d.FailedStage, d.Stages)
 	}
 	// config passes (the node is well-formed), then the tcp stage runs and fails.
-	if len(d.Stages) != 2 || d.Stages[0].Stage != string(engine.StageConfig) || !d.Stages[0].OK {
+	if len(d.Stages) != 5 || d.Stages[0].Stage != string(engine.StageConfig) || !d.Stages[0].OK || d.Stages[3].Status != "skipped" {
 		t.Errorf("config must pass before the tcp failure: %+v", d.Stages)
 	}
-	if d.Stages[1].Stage != string(engine.StageTCP) || d.Stages[1].OK || d.Stages[1].Error == "" {
+	if d.Stages[1].Stage != string(engine.StageTCP) || d.Stages[1].OK || d.Stages[1].Status != "fail" || d.Stages[1].Error == "" || d.Verdict == "" || d.Core == "" {
 		t.Errorf("the tcp stage must run and carry an error: %+v", d.Stages)
 	}
 

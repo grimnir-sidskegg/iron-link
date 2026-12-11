@@ -94,7 +94,8 @@ func TestStageTCPDialsTheInjectedResolversAddress(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	res := stageTCP(ctx, domainVless(ln.Addr().(*net.TCPAddr).Port), fake.resolve)
+	res, _ := stageTCP(ctx, testNodeDomain, uint16(ln.Addr().(*net.TCPAddr).Port), FamilyPolicy{}, testTCPDeps(fake.resolve))
+	finishStage(&res)
 
 	if !res.OK {
 		t.Fatalf("tcp stage failed: %+v", res)
@@ -137,11 +138,11 @@ func TestStageTCPResolverErrorFailsTheStage(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	d := diagnoseNode(ctx, domainVless(443), api.CoreXray, "dns-fail", ProbeURL, false, fake.resolve)
+	d := diagnoseNode(ctx, domainVless(443), api.CoreXray, DiagnoseOptions{StubSuffix: "dns-fail"}, testDiagDeps(fake.resolve))
 	if d.OK || d.FailedStage != StageTCP {
 		t.Fatalf("a failed lookup must fail the tcp stage: %+v", d)
 	}
-	if len(d.Stages) != 2 {
+	if d.Stages[3].Status != "skipped" {
 		t.Fatalf("the proxy stage must not run after the tcp failure: %+v", d.Stages)
 	}
 	if got := d.Stages[1].Err; !strings.Contains(got, "server misbehaving") || !strings.Contains(got, testNodeDomain) {
@@ -151,7 +152,8 @@ func TestStageTCPResolverErrorFailsTheStage(t *testing.T) {
 
 func TestStageTCPEmptyAnswerFailsTheStage(t *testing.T) {
 	fake := &fakeNodeResolver{}
-	res := stageTCP(context.Background(), domainVless(443), fake.resolve)
+	res, _ := stageTCP(context.Background(), testNodeDomain, 443, FamilyPolicy{}, testTCPDeps(fake.resolve))
+	finishStage(&res)
 	if res.OK || !strings.Contains(res.Err, "empty answer") {
 		t.Fatalf("an empty answer must fail the stage: %+v", res)
 	}
@@ -162,7 +164,7 @@ func TestStageTCPIPLiteralSkipsTheResolver(t *testing.T) {
 	v := domainVless(ln.Addr().(*net.TCPAddr).Port)
 	v.Address = "127.0.0.1"
 	fake := &fakeNodeResolver{err: errors.New("must not be asked")}
-	if res := stageTCP(context.Background(), v, fake.resolve); !res.OK {
+	if res, _ := stageTCP(context.Background(), v.Address, v.Port, FamilyPolicy{}, testTCPDeps(fake.resolve)); res.Status != "ok" {
 		t.Fatalf("tcp stage failed: %+v", res)
 	}
 	if got := fake.askedFor(); len(got) != 0 {
@@ -306,8 +308,8 @@ func TestSingBoxProbeResolverErrorFailsTheProbe(t *testing.T) {
 		ServerName: "h2", Address: testNodeDomain, Port: 443, Password: "pw",
 		SNI: "cdn.example.com", PinSHA256: hy2TestPin,
 	}
-	d := diagnoseNode(context.Background(), hy2, api.CoreSingBox, "dns-fail", ProbeURL, false, fake.resolve)
-	if d.OK || d.FailedStage != StageProxy || !strings.Contains(d.Stages[len(d.Stages)-1].Err, "no such host") {
+	d := diagnoseNode(context.Background(), hy2, api.CoreSingBox, DiagnoseOptions{StubSuffix: "dns-fail"}, testDiagDeps(fake.resolve))
+	if d.OK || d.FailedStage != StageProxy || !strings.Contains(d.Stages[3].Err, "no such host") {
 		t.Fatalf("a failed lookup must fail the proxy stage: %+v", d)
 	}
 }

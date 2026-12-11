@@ -44,6 +44,45 @@ type Settings struct {
 	// or UpdateViaTunnel is off. Both via-flags off disables the check's
 	// transport entirely.
 	UpdateViaDirect bool `json:"update_via_direct"`
+	// Diagnostics tunes the node diagnosis. Applies live. The daemon always
+	// emits it; nil on set_settings (a client that predates the key) keeps
+	// the stored value instead of clearing it.
+	Diagnostics *DiagnosticsSettings `json:"diagnostics,omitempty"`
+}
+
+// DiagnosticsSettings tunes the node diagnosis ladder.
+type DiagnosticsSettings struct {
+	// ControlSNIs are extra server names the tls stage tries against the
+	// node's address next to the node's own SNI and no SNI — a known-good
+	// name on this network tells "this SNI is filtered" apart from "TLS to
+	// this address is blocked". Empty by default.
+	ControlSNIs []string `json:"control_snis"`
+	// BulkURL is what the bulk stage downloads through the tunnel; "" = the
+	// built-in default.
+	BulkURL string `json:"bulk_url"`
+}
+
+// MarshalJSON always emits control_snis as a list ([] when empty, never
+// null), so a reader of the document needs no null case.
+func (d DiagnosticsSettings) MarshalJSON() ([]byte, error) {
+	type plain DiagnosticsSettings
+	if d.ControlSNIs == nil {
+		d.ControlSNIs = []string{}
+	}
+	return json.Marshal(plain(d))
+}
+
+// UnmarshalJSON decodes with the same normalization: an absent or null
+// control_snis becomes the empty list.
+func (d *DiagnosticsSettings) UnmarshalJSON(data []byte) error {
+	type plain DiagnosticsSettings
+	if err := json.Unmarshal(data, (*plain)(d)); err != nil {
+		return err
+	}
+	if d.ControlSNIs == nil {
+		d.ControlSNIs = []string{}
+	}
+	return nil
 }
 
 // UnmarshalJSON decodes over the receiver with the update-check flags

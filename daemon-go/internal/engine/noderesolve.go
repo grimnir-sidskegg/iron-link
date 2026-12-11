@@ -81,6 +81,20 @@ func (r *boxResolver) lookup(ctx context.Context, domain string) ([]netip.Addr, 
 	return r.router.Lookup(ctx, domain, r.opts)
 }
 
+// lookupStrategy is lookup with the record strategy overridden
+// (DomainStrategyAsIS keeps the resolver's).
+func (r *boxResolver) lookupStrategy(ctx context.Context, domain string, strategy C.DomainStrategy) ([]netip.Addr, error) {
+	if strategy == C.DomainStrategyAsIS {
+		return r.lookup(ctx, domain)
+	}
+	if !r.running.Load() {
+		return nil, errBoxDNSNotRunning
+	}
+	opts := r.opts
+	opts.Strategy, opts.LookupStrategy = strategy, strategy
+	return r.router.Lookup(ctx, domain, opts)
+}
+
 // newBoxResolver returns the resolver of a box built on ctx (box.New registers
 // its DNS router and transports in ctx's service registry). A box without a
 // DNS router yields nil.
@@ -271,6 +285,26 @@ func buildDNSOnlyBox(t Tunables) (*box.Box, *boxResolver, error) {
 // strategy (sing-box sorts prefer_* and filters *_only). A failure is logged
 // with the domain and returned.
 func resolveNode(ctx context.Context, domain string) ([]netip.Addr, error) {
+	return resolveNodeWith(ctx, domain, C.DomainStrategyAsIS)
+}
+
+// resolveNodeAllFamilies returns a resolver answering BOTH address families
+// for a node domain, v6 first when preferV6 — the same resolver and server
+// as resolveNode with the strategy overridden to prefer_*, so the diagnosis
+// sees the addresses a *_only setting drops and can report them as skipped.
+func resolveNodeAllFamilies(preferV6 bool) nodeResolver {
+	strategy := C.DomainStrategyPreferIPv4
+	if preferV6 {
+		strategy = C.DomainStrategyPreferIPv6
+	}
+	return func(ctx context.Context, domain string) ([]netip.Addr, error) {
+		return resolveNodeWith(ctx, domain, strategy)
+	}
+}
+
+// resolveNodeWith is resolveNode with the lookup strategy overridden
+// (DomainStrategyAsIS = the resolver's own).
+func resolveNodeWith(ctx context.Context, domain string, strategy C.DomainStrategy) ([]netip.Addr, error) {
 	ctx, cancel := context.WithTimeout(ctx, nodeLookupTimeout)
 	defer cancel()
 	r := sessionResolver.Load()
@@ -280,7 +314,7 @@ func resolveNode(ctx context.Context, domain string) ([]netip.Addr, error) {
 	}
 	var addrs []netip.Addr
 	if err == nil {
-		addrs, err = r.lookup(ctx, domain)
+		addrs, err = r.lookupStrategy(ctx, domain, strategy)
 		if err == nil && len(addrs) == 0 {
 			err = errors.New("empty answer")
 		}

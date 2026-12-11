@@ -840,63 +840,6 @@ func probeNodeLatency(ctx context.Context, n *store.Node, stubSuffix, url string
 	return engine.ProbeLatencySingBox(ctx, n.Profile(), url, tunExempt)
 }
 
-// diagnose runs the staged diagnosis (G5) for ONE node — the named node, or
-// the resolved profile's active node when none is named. Heavier than
-// test_latency (it stages tcp → proxy), so it is single-node by design.
-func (m *manager) diagnose(req api.Request) api.Response {
-	m.mu.Lock()
-	profileName := ""
-	tunActive := false
-	if m.active != nil && m.active.Profile != nil {
-		profileName = *m.active.Profile
-		tunActive = m.active.Tun // a live auto_redirect TUN → fwmark-exempt the sing-box proxy stage
-	}
-	m.mu.Unlock()
-	if profileName == "" {
-		name, err := m.store.ActiveProfileName()
-		if err != nil {
-			return errResp(err.Error())
-		}
-		if name == "" {
-			return errResp("no active profile to diagnose")
-		}
-		profileName = name
-	}
-	prof, err := m.store.LoadProfile(profileName)
-	if err != nil {
-		return errResp(err.Error())
-	}
-
-	var node *store.Node
-	if req.Node != nil && *req.Node != "" {
-		if node = prof.FindNode(*req.Node); node == nil {
-			return errResp(fmt.Sprintf("node %q not found in profile %q", *req.Node, profileName))
-		}
-	} else if node = prof.ActiveNode(); node == nil {
-		return errResp("no node named and the profile has no active node")
-	}
-	if node.IsGroup() {
-		return errResp("cannot diagnose a group; diagnose one of its members instead")
-	}
-
-	core, err := proxy.SelectCore(node.Profile(), api.CoreSingBox, node.Preferences.CoreOverride)
-	if err != nil {
-		return errResp(err.Error())
-	}
-	probeURL, probeBudget := m.probeParams()
-	ctx, cancel := context.WithTimeout(context.Background(), probeBudget+tcpDiagnoseSlack)
-	defer cancel()
-	d := engine.DiagnoseNode(ctx, node.Profile(), core, node.ID, probeURL, tunActive)
-
-	info := &api.DiagnosisInfo{Node: node.DisplayName(), OK: d.OK, FailedStage: string(d.FailedStage)}
-	for _, s := range d.Stages {
-		info.Stages = append(info.Stages, api.StageInfo{
-			Stage: string(s.Stage), OK: s.OK, DurationMs: s.DurationMs, Error: s.Err,
-		})
-	}
-	return api.Response{Status: api.StatusDiagnosis, Diagnosis: info}
-}
-
 // trafficApps reports the running session's CUMULATIVE per-app byte counts
 // (the "by app" panel polls it). Counters are session-scoped — a new session
 // is a new TrafficCounter, so the totals reset implicitly. No session = an
@@ -975,10 +918,6 @@ func (m *manager) trafficDestinations(req api.Request) api.Response {
 	}
 	return resp
 }
-
-// tcpDiagnoseSlack extends the diagnosis deadline beyond the proxy-stage
-// budget to leave room for the tcp stage that runs first.
-const tcpDiagnoseSlack = 6 * time.Second
 
 // restoreLastSession re-issues the persisted Activate context (names + tun
 // flag — the daemon re-plans from the store, nothing else is trusted).

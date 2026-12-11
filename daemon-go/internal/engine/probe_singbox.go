@@ -13,15 +13,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
-	"net/http"
 	"net/netip"
 	"runtime"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
-	M "github.com/sagernet/sing/common/metadata"
-	N "github.com/sagernet/sing/common/network"
 
 	"ironlink/daemon/internal/proxy"
 )
@@ -153,31 +149,7 @@ func singBoxProbeConfig(ctx context.Context, p proxy.Profile, tunExempt bool, re
 // the first GET opens the tunnel, the second reuses the keep-alive connection
 // and ITS round trip is the reported latency.
 func probeThroughSingBox(ctx context.Context, ob adapter.Outbound, url string) (time.Duration, error) {
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
-	defer cancel()
-
-	client := &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return ob.DialContext(ctx, N.NetworkTCP, M.ParseSocksaddr(addr))
-		},
-	}}
+	client := outboundClient(ob.DialContext)
 	defer client.CloseIdleConnections()
-
-	var warmErr error
-	for try := 0; try < warmupTries; try++ {
-		if warmErr = probeGet(ctx, client, url); warmErr == nil {
-			break
-		}
-		if ctx.Err() != nil {
-			break
-		}
-	}
-	if warmErr != nil {
-		return 0, fmt.Errorf("warm-up: %w", warmErr)
-	}
-	start := time.Now()
-	if err := probeGet(ctx, client, url); err != nil {
-		return 0, fmt.Errorf("measure: %w", err)
-	}
-	return time.Since(start), nil
+	return probeThroughClient(ctx, client, url)
 }

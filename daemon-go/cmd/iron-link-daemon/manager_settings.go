@@ -32,6 +32,10 @@ func (m *manager) setSettings(req api.Request) api.Response {
 	if err != nil {
 		return errResp(err.Error())
 	}
+	if req.Settings.Diagnostics == nil {
+		// A client that predates the key: keep what is stored.
+		req.Settings.Diagnostics = old.Diagnostics
+	}
 	if err := m.store.SaveSettings(*req.Settings); err != nil {
 		return errResp(err.Error())
 	}
@@ -57,9 +61,10 @@ func (m *manager) setSettings(req api.Request) api.Response {
 
 // engineRelevantChanged reports whether a field that is compiled into the
 // running session differs. The log level, RestoreOnStart, the subscription
-// UA, the probe settings, and the update-check flags apply live — they are
-// neutralized before comparing.
+// UA, the probe settings, the update-check flags and the diagnostics settings
+// apply live — they are neutralized before comparing.
 func engineRelevantChanged(a, b api.Settings) bool {
+	a.Diagnostics, b.Diagnostics = nil, nil
 	a.LogLevel, b.LogLevel = "", ""
 	a.RestoreOnStart, b.RestoreOnStart = false, false
 	a.SubscriptionUserAgent, b.SubscriptionUserAgent = "", ""

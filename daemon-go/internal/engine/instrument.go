@@ -415,22 +415,22 @@ func DownloadThroughXray(ctx context.Context, p proxy.Profile, stubSuffix, url s
 // mislabelled working xhttp nodes unreachable. For tcp/grpc nodes the warm-up
 // is sub-second and this is simply a cleaner established-latency reading.
 func probeThroughXray(ctx context.Context, xinst *xcore.Instance, url string) (time.Duration, error) {
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
-	defer cancel()
-
 	// Dispatch through the engine-agnostic seam (see DownloadThroughXray); xinst
 	// is owned by the caller, so the backend wrapper is not Closed here.
+	// Keep-alive is ON: the warm-up's tunnel is reused by the measure request,
+	// so what is timed is the established round trip.
 	ob := &backendOutbound{typ: OutboundType, tag: "probe", nodeID: singleNodeTag, be: newXrayBackend(xinst)}
-	client := &http.Client{
-		Transport: &http.Transport{
-			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				return ob.DialContext(ctx, N.NetworkTCP, M.ParseSocksaddr(addr))
-			},
-			// Keep-alive ON: the warm-up's tunnel is reused by the measure
-			// request, so what we time is the established round trip.
-		},
-	}
+	client := outboundClient(ob.DialContext)
 	defer client.CloseIdleConnections()
+	return probeThroughClient(ctx, client, url)
+}
+
+// probeThroughClient is the warm-up-then-measure round trip through a
+// client whose connections ride a core's tunnel (probeThroughXray,
+// probeThroughSingBox, the diagnosis proxy stage), bounded by probeTimeout.
+func probeThroughClient(ctx context.Context, client *http.Client, url string) (time.Duration, error) {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
 
 	// Warm-up: open the tunnel (xhttp/xmux cold start is slow AND flaky — the
 	// first attempt drops mid-handshake a fraction of the time, so retry).

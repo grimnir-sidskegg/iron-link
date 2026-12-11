@@ -155,6 +155,7 @@ var sharedRequests = map[string]Request{
 	"traffic_destinations":      {Command: CmdTrafficDestinations, App: ptr("/usr/bin/firefox"), Since: ptr(int64(1796983200000))},
 	"traffic_destinations_all":  {Command: CmdTrafficDestinations},
 	"doctor":                    {Command: CmdDoctor},
+	"doctor_node":               {Command: CmdDoctor, Node: ptr("osaka-hy2")},
 	"doctor_nodes":              {Command: CmdDoctorNodes},
 	"network_report":            {Command: CmdNetworkReport},
 	"forwarding_check":          {Command: CmdForwardingCheck},
@@ -168,7 +169,18 @@ var sharedRequests = map[string]Request{
 	"log_files":                 {Command: CmdLogFiles},
 	"log_read":                  {Command: CmdLogRead, LogFile: ptr("daemon-20261210T101500Z.log"), LogOffset: ptr(int64(1048576))},
 	"log_read_start":            {Command: CmdLogRead, LogFile: ptr("daemon-20261210T101500Z.log")},
-	"set_settings": {Command: CmdSetSettings, Settings: &Settings{
+	// An older client: no diagnostics key → nil (the daemon keeps the stored
+	// value).
+	"set_settings": {Command: CmdSetSettings, Settings: setSettingsDoc()},
+	"set_settings_diagnostics": {Command: CmdSetSettings, Settings: func() *Settings {
+		s := setSettingsDoc()
+		s.Diagnostics = &DiagnosticsSettings{ControlSNIs: []string{"example.org", "www.example.net"}, BulkURL: "https://example.com/bulk.bin"}
+		return s
+	}()},
+}
+
+func setSettingsDoc() *Settings {
+	return &Settings{
 		LogLevel:  "warn",
 		IPVersion: "v4",
 		DNS: DNSSettings{
@@ -185,7 +197,7 @@ var sharedRequests = map[string]Request{
 		AutoUpdate:            true,
 		UpdateViaTunnel:       false,
 		UpdateViaDirect:       true,
-	}},
+	}
 }
 
 // defaultSettingsDoc mirrors store.DefaultSettings — what a fresh daemon
@@ -209,6 +221,7 @@ func defaultSettingsDoc() *Settings {
 		AutoUpdate:            true,
 		UpdateViaTunnel:       true,
 		UpdateViaDirect:       true,
+		Diagnostics:           &DiagnosticsSettings{ControlSNIs: []string{}},
 	}
 }
 
@@ -349,13 +362,7 @@ var sharedResponses = map[string]Response{
 	// payload bytes must byte-match the fixture (round-trip compares the raw).
 	"node_config":    {Status: StatusNodeConfig, NodeConfig: json.RawMessage(`{"name": "Tokyo", "protocol": "vless", "profile": {"server_name": "Tokyo", "uuid": "00000000-0000-0000-0000-000000000001", "address": "198.51.100.7", "port": 443, "encryption": "none", "security": {"kind": "reality", "reality": {"sni": "example.com", "fp": "chrome", "pbk": "AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHH", "sid": "01ab"}}, "transport": {"kind": "tcp"}}}`)},
 	"routing_schema": {Status: StatusRoutingSchema, RoutingSchema: routingSchemaLinuxDoc()},
-	"diagnosis": {Status: StatusDiagnosis, Diagnosis: &DiagnosisInfo{
-		Node: "tokyo", OK: false, FailedStage: "tls",
-		Stages: []StageInfo{
-			{Stage: "tcp", OK: true, DurationMs: 23},
-			{Stage: "tls", OK: false, DurationMs: 1500, Error: "handshake timeout"},
-		},
-	}},
+	"diagnosis":      {Status: StatusDiagnosis, Diagnosis: diagnosisDoc()},
 	"app_traffic": {Status: StatusAppTraffic, Apps: []AppTraffic{
 		{Path: "/usr/bin/firefox", Up: 524288, Down: 8388608, ByRoute: map[string]RouteBytes{
 			"direct": {Up: 32768, Down: 262144},
@@ -422,7 +429,8 @@ var sharedResponses = map[string]Response{
 				},
 			},
 		},
-	}},
+		clockCheckDoc(),
+	}, Diagnosis: doctorDiagnosisDoc()},
 	// The update_status ladder: nothing available -> available (artifact
 	// attached, no download yet) -> downloading (the only reply that carries
 	// the byte counters) -> downloaded (the counters are pinned OMITTED

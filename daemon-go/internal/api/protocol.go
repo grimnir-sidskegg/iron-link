@@ -74,7 +74,9 @@ const (
 
 	// CmdDoctor runs the connection doctor — a battery of read-only network
 	// checks (the "Doctor" tab). Each check is one row; the reply is the
-	// ordered list (connectivity + resolvers + the selected node's camouflage).
+	// ordered list (connectivity + resolvers + clock + the selected node's
+	// camouflage) plus the node diagnosis ladder (optional Node names the
+	// node; nil = the active node).
 	CmdDoctor = "doctor"
 	// CmdDoctorNodes probes the camouflage of EVERY node in the active profile
 	// (the tab's "probe all nodes" button) — one camouflage check per node,
@@ -309,20 +311,65 @@ type RoutingInfo struct {
 }
 
 // StageInfo is one diagnosis stage's outcome (G5).
+//
+// Status is the closed enum "ok" | "warn" | "fail" | "skipped"; OK keeps its
+// earlier meaning (the stage passed: status ok or warn) so an older client
+// still renders it. A skipped stage did not run — its prerequisite failed or
+// it does not apply to the node — and Detail says why. DurationMs is the
+// stage's own time: for tcp the WINNING attempt's connect time, 0 when
+// skipped. Error is the raw failure (fail only); Hint the likely cause and
+// what to do (fail/warn only).
 type StageInfo struct {
 	Stage      string `json:"stage"`
 	OK         bool   `json:"ok"`
+	Status     string `json:"status"`
 	DurationMs int64  `json:"duration_ms"`
 	Error      string `json:"error,omitempty"`
+	Detail     string `json:"detail,omitempty"`
+	Hint       string `json:"hint,omitempty"`
+	// Attempts are the stage's individual tries (tcp: one per resolved
+	// address; tls: one per SNI variant).
+	Attempts []StageAttempt `json:"attempts,omitempty"`
+	// Metrics are stage counters. tcp: successes / tries (repeated connects
+	// to the winning address); bulk: bytes / target_bytes / bytes_per_sec /
+	// stalled_at (present only when the transfer stalled).
+	Metrics map[string]int64 `json:"metrics,omitempty"`
+}
+
+// Stage statuses (StageInfo.Status).
+const (
+	StageStatusOK      = "ok"
+	StageStatusWarn    = "warn"
+	StageStatusFail    = "fail"
+	StageStatusSkipped = "skipped"
+)
+
+// StageAttempt is one try inside a stage. Target is an address
+// ("198.51.100.7:443", "[2001:db8::1]:443") or a label ("sni=example.com",
+// "no SNI"); Family is "ipv4" / "ipv6" / "" (not address-bound); Status is
+// "ok" | "fail" | "skipped". ErrorKind classifies a failure: "refused" |
+// "timeout" | "reset" | "unreachable" | "eof" | "tls_alert" | "dns" |
+// "other". Note explains a skip or adds a fact (a certificate subject).
+type StageAttempt struct {
+	Target     string `json:"target"`
+	Family     string `json:"family,omitempty"`
+	Status     string `json:"status"`
+	DurationMs int64  `json:"duration_ms,omitempty"`
+	Error      string `json:"error,omitempty"`
+	ErrorKind  string `json:"error_kind,omitempty"`
+	Note       string `json:"note,omitempty"`
 }
 
 // DiagnosisInfo is the staged-diagnosis verdict for one node: the ordered
-// stage results, whether ALL passed, and the first failing stage ("" when
-// OK).
+// stage results, whether no stage failed, and the first failing stage (""
+// when OK). Verdict is the one-line headline; Core is the core the tunnel
+// stages ran through ("Xray" / "SingBox").
 type DiagnosisInfo struct {
 	Node        string      `json:"node"`
 	OK          bool        `json:"ok"`
 	FailedStage string      `json:"failed_stage,omitempty"`
+	Verdict     string      `json:"verdict,omitempty"`
+	Core        string      `json:"core,omitempty"`
 	Stages      []StageInfo `json:"stages"`
 }
 
@@ -602,7 +649,9 @@ type Response struct {
 	NodeConfig json.RawMessage `json:"node_config,omitempty"`
 	// routing_schema
 	RoutingSchema *RoutingSchema `json:"routing_schema,omitempty"`
-	// diagnosis
+	// diagnosis (diagnose) AND doctor_report (doctor): the node ladder — for
+	// doctor the named node's, else the active node's (absent when there is
+	// no node to diagnose)
 	Diagnosis *DiagnosisInfo `json:"diagnosis,omitempty"`
 
 	// app_traffic (traffic_apps): cumulative per-app byte counts since session

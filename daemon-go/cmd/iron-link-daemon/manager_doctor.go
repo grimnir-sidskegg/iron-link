@@ -40,35 +40,50 @@ const camouflageThresholdBytes = 16 * 1024
 // outer doctorBudget ceiling; a healthy cycle finishes in a second or two.
 const qualityProbeBudget = 12 * time.Second
 
-// doctor runs the doctor battery and returns the ordered checks. The network
-// checks need no running session (the probes dial direct, TUN-exempt on Linux);
-// the camouflage row probes the SELECTED node when one exists and carries a TLS
-// front.
-func (m *manager) doctor(_ api.Request) api.Response {
+// Clock skew thresholds of the clock check: REALITY, certificate validity
+// and Hysteria start failing past a couple of minutes.
+const (
+	clockWarnSkew = 30 * time.Second
+	clockFailSkew = 120 * time.Second
+)
+
+// doctor runs the doctor battery: the ordered device/network checks plus the
+// node diagnosis ladder (the request's node, else the active node) in
+// `diagnosis`. The network checks need no running session (the probes dial
+// direct, TUN-exempt); the camouflage row probes the diagnosed node when it
+// carries a TLS front. The diagnosis runs alongside under its own budget
+// (it includes the proxy round trip and the bulk download).
+func (m *manager) doctor(req api.Request) api.Response {
 	settings, err := m.store.LoadSettings()
 	if err != nil {
 		return errResp(err.Error())
 	}
 
-	// The active node (best-effort) drives the per-node rows: a universal
-	// reachability check for ANY protocol, plus the camouflage probe when it
-	// carries a TLS front (SS/anytls-without-front/QUIC get the reachability row
-	// but no camouflage row).
-	var activeNode, camNode *store.Node
-	if prof, _ := m.activeProfileForDoctor(); prof != nil {
-		// A group has no endpoint of its own to probe (its members are diagnosed
-		// individually), so it drives no per-node doctor row.
+	// The node: the named one (an error when it does not resolve), else the
+	// active node (best-effort; a group has no endpoint of its own).
+	var node *store.Node
+	if req.Node != nil && *req.Node != "" {
+		prof, err := m.activeProfileForDoctor()
+		if err != nil {
+			return errResp(err.Error())
+		}
+		if prof == nil {
+			return errResp("no active profile to diagnose")
+		}
+		if node = prof.FindNode(*req.Node); node == nil {
+			return errResp(fmt.Sprintf("node %q not found in profile %q", *req.Node, prof.Name))
+		}
+		if node.IsGroup() {
+			return errResp("cannot diagnose a group; diagnose one of its members instead")
+		}
+	} else if prof, _ := m.activeProfileForDoctor(); prof != nil {
 		if n := prof.ActiveNode(); n != nil && !n.IsGroup() {
-			activeNode = n
-			if engine.HasCamouflage(n.Profile()) {
-				camNode = n
-			}
+			node = n
 		}
 	}
 	m.mu.Lock()
 	tunActive := m.active != nil && m.active.Tun
 	m.mu.Unlock()
-	probeURL, _ := m.probeParams()
 
 	ctx, cancel := context.WithTimeout(context.Background(), doctorBudget)
 	defer cancel()
@@ -76,16 +91,18 @@ func (m *manager) doctor(_ api.Request) api.Response {
 	// The checks are independent — run them concurrently so the report's
 	// wall-clock is the slowest one, not their sum.
 	var (
-		internet engine.InternetReport
-		resolver api.DoctorCheck
-		quality  api.DoctorCheck
-		health   *api.DoctorCheck
-		cam      *api.DoctorCheck
-		wg       sync.WaitGroup
+		internet  engine.InternetReport
+		resolver  api.DoctorCheck
+		quality   api.DoctorCheck
+		clock     engine.ClockReport
+		cam       *api.DoctorCheck
+		diagnosis *api.DiagnosisInfo
+		wg        sync.WaitGroup
 	)
-	wg.Add(3)
+	wg.Add(4)
 	go func() { defer wg.Done(); internet = engine.ProbeInternet(ctx) }()
 	go func() { defer wg.Done(); resolver = resolverCheck(ctx, settings) }()
+	go func() { defer wg.Done(); clock = engine.ProbeClock(ctx) }()
 	go func() {
 		defer wg.Done()
 		// Sub-budget the full-cycle probe so a throttled resolver cannot push the
@@ -94,22 +111,24 @@ func (m *manager) doctor(_ api.Request) api.Response {
 		defer qcancel()
 		quality = connectionQualityCheck(engine.ProbeConnectionQuality(qctx, primaryUpstream(settings), "", ""))
 	}()
-	if activeNode != nil {
+	if node != nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if hc, ok := nodeHealth(ctx, activeNode, probeURL, tunActive); ok {
-				health = &hc
+			if info, err := m.runDiagnosis(node, tunActive); err == nil {
+				diagnosis = info
+			} else {
+				m.log.Warnf("doctor: diagnose %s: %v", node.DisplayName(), err)
 			}
 		}()
-	}
-	if camNode != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			cc := camouflageCheck(camNode.DisplayName(), engine.ProbeCamouflage(ctx, camNode.Profile()))
-			cam = &cc
-		}()
+		if engine.HasCamouflage(node.Profile()) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				cc := camouflageCheck(node.DisplayName(), engine.ProbeCamouflage(ctx, node.Profile()))
+				cam = &cc
+			}()
+		}
 	}
 	wg.Wait()
 
@@ -117,27 +136,61 @@ func (m *manager) doctor(_ api.Request) api.Response {
 		internetCheck(internet, settings.IPVersion, settings.DNS.Strategy),
 		resolver,
 		quality,
-	}
-	if health != nil {
-		checks = append(checks, *health)
+		clockCheck(clock),
 	}
 	if cam != nil {
 		checks = append(checks, *cam)
 	}
-	return api.Response{Status: api.StatusDoctorReport, Checks: checks}
+	return api.Response{Status: api.StatusDoctorReport, Checks: checks, Diagnosis: diagnosis}
 }
 
-// nodeHealth runs the universal staged diagnosis for the active node through the
-// core the live session would use, and turns it into a doctor row — the per-node
-// "does it actually work" check for EVERY protocol. The camouflage row only
-// covers TLS-fronted nodes, so without this SS/anytls/QUIC would show no node
-// check at all. ok=false when no installed core can dial the node.
+// clockCheck is the pure verdict of the clock row.
+func clockCheck(r engine.ClockReport) api.DoctorCheck {
+	c := api.DoctorCheck{ID: "clock", Title: "Device clock"}
+	if r.Err != "" {
+		c.Status = "warn"
+		c.Summary = "Could not check the clock: no reference host answered."
+		c.Details = []string{"Reference hosts (HTTPS Date header, direct): " + r.Err}
+		return c
+	}
+	off := r.Offset
+	if off < 0 {
+		off = -off
+	}
+	dir := "ahead of"
+	if r.Offset < 0 {
+		dir = "behind"
+	}
+	c.Details = []string{
+		fmt.Sprintf("Reference: %s (HTTPS Date header, direct connection, round trip %d ms)", r.Host, r.RTT.Milliseconds()),
+		fmt.Sprintf("Measured offset: %s", r.Offset),
+	}
+	switch {
+	case off > clockFailSkew:
+		c.Status = "fail"
+		c.Summary = fmt.Sprintf("The device clock is %s %s the reference: REALITY, TLS and Hysteria handshakes fail with this skew. Sync the clock (enable network time).", off, dir)
+	case off > clockWarnSkew:
+		c.Status = "warn"
+		c.Summary = fmt.Sprintf("The device clock is %s %s the reference; past 2 minutes REALITY, TLS and Hysteria handshakes fail. Sync the clock.", off, dir)
+	default:
+		c.Status = "ok"
+		c.Summary = fmt.Sprintf("The device clock is correct (within %s of %s).", off, r.Host)
+	}
+	return c
+}
+
+// nodeHealth runs the universal staged diagnosis for one node (the all-nodes
+// sweep; the bulk download is not run there) and turns it into a doctor row
+// — the per-node "does it actually work" check for EVERY protocol. ok=false
+// when no installed core can dial the node.
 func nodeHealth(ctx context.Context, n *store.Node, url string, tunExempt bool) (api.DoctorCheck, bool) {
 	core, err := proxy.SelectCore(n.Profile(), api.CoreSingBox, n.Preferences.CoreOverride)
 	if err != nil {
 		return api.DoctorCheck{}, false
 	}
-	d := engine.DiagnoseNode(ctx, n.Profile(), core, n.ID, url, tunExempt)
+	d := engine.DiagnoseNode(ctx, n.Profile(), core, engine.DiagnoseOptions{
+		StubSuffix: n.ID, URL: url, TunExempt: tunExempt, NoBulk: true,
+	})
 	return nodeHealthCheck(n.DisplayName(), d), true
 }
 
@@ -147,20 +200,32 @@ func nodeHealth(ctx context.Context, n *store.Node, url string, tunExempt bool) 
 // could not open (proxy).
 func nodeHealthCheck(nodeName string, d engine.Diagnosis) api.DoctorCheck {
 	c := api.DoctorCheck{ID: "node_health", Title: "Node connectivity — " + nodeName}
+	var proxyMs int64
+	warn := false
 	for _, s := range d.Stages {
-		if s.OK {
-			c.Details = append(c.Details, fmt.Sprintf("%s: ok (%d ms)", s.Stage, s.DurationMs))
-		} else {
+		switch s.Status {
+		case "ok", "warn":
+			line := fmt.Sprintf("%s: %s (%d ms)", s.Stage, s.Status, s.DurationMs)
+			if s.Hint != "" {
+				line += " — " + s.Hint
+			}
+			c.Details = append(c.Details, line)
+			warn = warn || s.Status == "warn"
+			if s.Stage == engine.StageProxy {
+				proxyMs = s.DurationMs
+			}
+		case "fail":
 			c.Details = append(c.Details, fmt.Sprintf("%s: %s", s.Stage, s.Err))
+		default:
+			c.Details = append(c.Details, fmt.Sprintf("%s: skipped (%s)", s.Stage, s.Detail))
 		}
 	}
 	if d.OK {
 		c.Status = "ok"
-		var ms int64
-		if k := len(d.Stages); k > 0 {
-			ms = d.Stages[k-1].DurationMs
+		if warn {
+			c.Status = "warn"
 		}
-		c.Summary = fmt.Sprintf("Node reachable and carrying traffic (%d ms through the tunnel).", ms)
+		c.Summary = fmt.Sprintf("Node reachable and carrying traffic (%d ms through the tunnel).", proxyMs)
 		return c
 	}
 	c.Status = "fail"
@@ -169,8 +234,15 @@ func nodeHealthCheck(nodeName string, d engine.Diagnosis) api.DoctorCheck {
 		c.Summary = "Invalid node configuration — the core rejected it (wrong cipher/key size, missing Reality keys); see details."
 	case engine.StageTCP:
 		c.Summary = "Server unreachable — the endpoint is down or its IP/port is blocked."
+	case engine.StageTLS:
+		c.Summary = "The network filters this node's TLS handshake; see details."
+	case engine.StageBulk:
+		c.Summary = "The tunnel opens but traffic does not flow; see details."
 	default:
 		c.Summary = "Tunnel did not open — handshake/auth failed or the node is misconfigured."
+	}
+	if d.Verdict != "" {
+		c.Details = append([]string{d.Verdict}, c.Details...)
 	}
 	return c
 }

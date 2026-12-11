@@ -34,17 +34,38 @@ func TestDiagnoseTCPStageFailsForDeadEndpoint(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	d := DiagnoseNode(ctx, v, api.CoreXray, "dead", ProbeURL, false)
+	d := DiagnoseNode(ctx, v, api.CoreXray, DiagnoseOptions{StubSuffix: "dead"})
 
 	if d.OK || d.FailedStage != StageTCP {
 		t.Fatalf("a refused endpoint must fail at tcp: %+v", d)
 	}
-	// config passes (the node is well-formed), then the tcp stage runs and fails.
-	if len(d.Stages) != 2 || d.Stages[0].Stage != StageConfig || !d.Stages[0].OK {
-		t.Fatalf("config must pass before the tcp failure: %+v", d.Stages)
+	// config passes (the node is well-formed), then the tcp stage runs and
+	// fails; everything downstream is skipped.
+	assertStatuses(t, d, "ok", "fail", "skipped", "skipped", "skipped")
+	tcp := d.Stages[1]
+	if tcp.Err == "" || len(tcp.Attempts) != 1 || tcp.Attempts[0].ErrKind != "refused" || tcp.Hint == "" {
+		t.Fatalf("the tcp stage must fail with a classified attempt and a hint: %+v", tcp)
 	}
-	if d.Stages[1].Stage != StageTCP || d.Stages[1].OK || d.Stages[1].Err == "" {
-		t.Fatalf("the tcp stage must run and fail with an error: %+v", d.Stages)
+	if d.Core != api.CoreXray || !strings.HasPrefix(d.Verdict, "Server unreachable (tcp)") {
+		t.Fatalf("core / verdict: %q %q", d.Core, d.Verdict)
+	}
+}
+
+// assertStatuses checks the ladder's stage order and statuses (config, tcp,
+// tls, proxy, bulk).
+func assertStatuses(t *testing.T, d Diagnosis, want ...string) {
+	t.Helper()
+	order := []Stage{StageConfig, StageTCP, StageTLS, StageProxy, StageBulk}
+	if len(d.Stages) != len(want) {
+		t.Fatalf("want %d stages, got %+v", len(want), d.Stages)
+	}
+	for i, s := range d.Stages {
+		if s.Stage != order[i] || s.Status != want[i] {
+			t.Fatalf("stage %d: got %s/%s, want %s/%s; stages %+v", i, s.Stage, s.Status, order[i], want[i], d.Stages)
+		}
+		if s.OK != (s.Status == "ok" || s.Status == "warn") {
+			t.Fatalf("stage %s: ok=%v does not follow status %s", s.Stage, s.OK, s.Status)
+		}
 	}
 }
 
@@ -79,7 +100,7 @@ func TestDiagnoseProxyStageFailsWhenTCPOkButNotAProxy(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	d := DiagnoseNode(ctx, v, api.CoreXray, "noproxy", ProbeURL, false)
+	d := DiagnoseNode(ctx, v, api.CoreXray, DiagnoseOptions{StubSuffix: "noproxy"})
 
 	if d.OK {
 		t.Fatalf("a non-proxy endpoint must not pass: %+v", d)
@@ -87,9 +108,14 @@ func TestDiagnoseProxyStageFailsWhenTCPOkButNotAProxy(t *testing.T) {
 	if d.FailedStage != StageProxy {
 		t.Fatalf("tcp-ok-but-not-a-proxy must fail at proxy, got %q: %+v", d.FailedStage, d.Stages)
 	}
-	// config ok, tcp ok, proxy fail.
-	if len(d.Stages) != 3 || !d.Stages[0].OK || !d.Stages[1].OK || d.Stages[2].OK {
-		t.Fatalf("config ok, tcp ok, proxy fail: %+v", d.Stages)
+	// config ok, tcp ok (5/5 connects), tls warn (the listener speaks no TLS
+	// whatever the SNI — not gating), proxy fail, bulk skipped.
+	assertStatuses(t, d, "ok", "ok", "warn", "fail", "skipped")
+	if m := d.Stages[1].Metrics; m["successes"] != 5 || m["tries"] != 5 {
+		t.Fatalf("tcp metrics: %+v", m)
+	}
+	if d.Stages[3].Hint == "" {
+		t.Fatalf("the proxy failure needs a hint: %+v", d.Stages[3])
 	}
 }
 
@@ -101,6 +127,11 @@ func TestDiagnoseProxyStageFailsWhenTCPOkButNotAProxy(t *testing.T) {
 // path is the env-gated runtime diagnosis).
 func TestDiagnoseAllStagesOKThroughSelfDescribingNode(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/bulk" {
+			w.Header().Set("Content-Length", "262144")
+			w.Write(make([]byte, 262144))
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer target.Close()
@@ -117,18 +148,22 @@ func TestDiagnoseAllStagesOKThroughSelfDescribingNode(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	d := DiagnoseNode(ctx, v, api.CoreXray, "ok", target.URL, false)
+	d := DiagnoseNode(ctx, v, api.CoreXray, DiagnoseOptions{StubSuffix: "ok", URL: target.URL, BulkURL: target.URL + "/bulk"})
 
 	if !d.OK || d.FailedStage != "" {
 		t.Fatalf("all stages should pass through a real local node: %+v", d)
 	}
-	if len(d.Stages) != 3 { // config + tcp + proxy
-		t.Fatalf("want 3 stages, got %+v", d.Stages)
+	// A plain node has no TLS layer: tls is skipped, everything else passes.
+	assertStatuses(t, d, "ok", "ok", "skipped", "ok", "ok")
+	bulk := d.Stages[4]
+	if bulk.Metrics["bytes"] != 262144 || bulk.Metrics["target_bytes"] != 262144 || bulk.Metrics["bytes_per_sec"] <= 0 {
+		t.Fatalf("bulk metrics: %+v", bulk.Metrics)
 	}
-	for _, s := range d.Stages {
-		if !s.OK {
-			t.Errorf("stage %s should be OK: %+v", s.Stage, s)
-		}
+	if _, stalled := bulk.Metrics["stalled_at"]; stalled {
+		t.Fatalf("a complete download must not report a stall: %+v", bulk.Metrics)
+	}
+	if !strings.HasPrefix(d.Verdict, "Node works: ") {
+		t.Fatalf("verdict: %q", d.Verdict)
 	}
 }
 
@@ -171,18 +206,18 @@ func TestDiagnoseSkipsTCPStageForQUIC(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	d := DiagnoseNode(ctx, h, api.CoreSingBox, "quic", ProbeURL, false)
+	d := DiagnoseNode(ctx, h, api.CoreSingBox, DiagnoseOptions{StubSuffix: "quic"})
 
-	// The point: a UDP node never runs the tcp stage (TCP-connecting a UDP port
-	// would lie). It fails downstream — config (no with_quic) or proxy (dead
-	// node) — but never at tcp.
+	// The point: a UDP node never runs the tcp (or tls) stage —
+	// TCP-connecting a UDP port would lie. It fails downstream — config (no
+	// with_quic) or proxy (dead node) — but never at tcp.
 	for _, s := range d.Stages {
-		if s.Stage == StageTCP {
-			t.Fatalf("a QUIC node must NOT run the tcp stage: %+v", d.Stages)
+		if (s.Stage == StageTCP || s.Stage == StageTLS) && s.Status != "skipped" {
+			t.Fatalf("a QUIC node must NOT run the %s stage: %+v", s.Stage, d.Stages)
 		}
 	}
-	if d.OK {
-		t.Fatalf("the dead QUIC node must not pass: %+v", d)
+	if d.OK || d.FailedStage == StageTCP {
+		t.Fatalf("the dead QUIC node must not pass, nor fail at tcp: %+v", d)
 	}
 }
 
@@ -201,12 +236,13 @@ func TestDiagnoseConfigStageCatchesBadSSKey(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	d := DiagnoseNode(ctx, p, api.CoreSingBox, "badss", ProbeURL, false)
+	d := DiagnoseNode(ctx, p, api.CoreSingBox, DiagnoseOptions{StubSuffix: "badss"})
 
 	if d.OK || d.FailedStage != StageConfig {
 		t.Fatalf("a wrong-length SS key must fail at config, got %+v", d)
 	}
-	if len(d.Stages) != 1 || !strings.Contains(d.Stages[0].Err, "key") {
+	assertStatuses(t, d, "fail", "skipped", "skipped", "skipped", "skipped")
+	if !strings.Contains(d.Stages[0].Err, "key") {
 		t.Fatalf("config stage should name the key problem, got %+v", d.Stages)
 	}
 }
