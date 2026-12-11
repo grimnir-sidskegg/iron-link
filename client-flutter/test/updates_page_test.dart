@@ -69,15 +69,28 @@ class _FakeClient extends DaemonClient {
   String profile = 'default';
 }
 
-Future<(_FakeClient, DaemonSession)> _pumpPage(WidgetTester tester) async {
-  final client = _FakeClient();
+/// The pinned wall clock: one day after the fixtures' checked_at.
+final _now = DateTime.utc(2026, 8, 28, 12);
+
+Future<(_FakeClient, DaemonSession)> _pumpPage(
+  WidgetTester tester, {
+  UpdateStatus? status = _noOffer,
+  bool autoUpdate = true,
+  DateTime? now,
+}) async {
+  final client = _FakeClient()
+    ..stored = (Settings()..autoUpdate = autoUpdate).toJson();
   final session = DaemonSession(client)
     ..connected = true
-    ..updateStatus = _noOffer;
+    ..updateStatus = status;
   addTearDown(session.dispose);
   await tester.pumpWidget(
     MaterialApp(
-      home: UpdatesPage(client: client, session: session),
+      home: UpdatesPage(
+        client: client,
+        session: session,
+        clock: () => now ?? _now,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -130,7 +143,10 @@ void main() {
     ) async {
       await _pumpPage(tester);
       expect(find.text('Updates'), findsOneWidget);
-      expect(find.textContaining('Last checked:'), findsOneWidget);
+      expect(
+        find.textContaining('Last successful check: yesterday ('),
+        findsOneWidget,
+      );
       expect(find.text('Check now'), findsOneWidget);
       expect(find.text('Check for updates automatically'), findsOneWidget);
       expect(find.text('Check through the tunnel'), findsOneWidget);
@@ -263,6 +279,128 @@ void main() {
         theme: themeFamilies.first.dark,
       );
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('UpdatesPage check freshness', () {
+    const staleText = 'The update feed is past its expiry date';
+    const failingText = 'No successful check for';
+
+    testWidgets('the age line keeps the absolute time as secondary text', (
+      tester,
+    ) async {
+      await _pumpPage(tester, now: DateTime.utc(2026, 8, 27, 15));
+      expect(
+        find.textContaining('Last successful check: 3 hours ago ('),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(RegExp(r'\(\d{4}-\d\d-\d\d \d\d:\d\d\)')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('no completed check reads as none yet', (tester) async {
+      await _pumpPage(
+        tester,
+        status: const UpdateStatus(
+          currentVersion: 'v1.2.3',
+          transport: 'tunnel',
+        ),
+      );
+      expect(find.text('Last successful check: none yet'), findsOneWidget);
+      expect(find.textContaining(failingText), findsNothing);
+    });
+
+    testWidgets('stale=true shows the feed warning and the notes link', (
+      tester,
+    ) async {
+      await _pumpPage(
+        tester,
+        status: const UpdateStatus(
+          checkedAt: '2026-08-27T12:00:00Z',
+          currentVersion: 'v1.2.3',
+          stale: true,
+          latestVersion: 'v1.2.4',
+          notesUrl: 'https://example.com/iron-link/notes/v1.2.4',
+          transport: 'tunnel',
+        ),
+      );
+      expect(find.textContaining(staleText), findsOneWidget);
+      expect(find.text('Last release notes'), findsOneWidget);
+      // A stale manifest is never offered.
+      expect(find.text('v1.2.4 available'), findsNothing);
+    });
+
+    testWidgets('stale=false shows no feed warning', (tester) async {
+      await _pumpPage(tester);
+      expect(find.textContaining(staleText), findsNothing);
+      expect(find.text('Last release notes'), findsNothing);
+    });
+
+    testWidgets('an old last success with auto-check on hints at failures', (
+      tester,
+    ) async {
+      await _pumpPage(tester, now: DateTime.utc(2026, 9, 6, 12));
+      expect(
+        find.textContaining('Last successful check: 10 days ago'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('No successful check for 10 days'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('no failing hint with auto-check off', (tester) async {
+      await _pumpPage(
+        tester,
+        autoUpdate: false,
+        now: DateTime.utc(2026, 9, 6, 12),
+      );
+      expect(find.textContaining(failingText), findsNothing);
+    });
+
+    testWidgets('no failing hint under the threshold', (tester) async {
+      await _pumpPage(tester, now: DateTime.utc(2026, 9, 3, 11));
+      expect(
+        find.textContaining('Last successful check: 6 days ago'),
+        findsOneWidget,
+      );
+      expect(find.textContaining(failingText), findsNothing);
+    });
+
+    testWidgets('no failing hint when the transports are disabled', (
+      tester,
+    ) async {
+      await _pumpPage(
+        tester,
+        status: const UpdateStatus(
+          checkedAt: '2026-08-27T12:00:00Z',
+          currentVersion: 'v1.2.3',
+          transport: 'disabled',
+        ),
+        now: DateTime.utc(2026, 9, 6, 12),
+      );
+      expect(find.textContaining(failingText), findsNothing);
+      expect(
+        find.text('Checks are disabled by the transport settings.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a daemon without update support shows nothing new', (
+      tester,
+    ) async {
+      await _pumpPage(tester, status: null, now: DateTime.utc(2026, 9, 6, 12));
+      expect(
+        find.text('This daemon does not support update checks.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Last successful check'), findsNothing);
+      expect(find.textContaining(staleText), findsNothing);
+      expect(find.textContaining(failingText), findsNothing);
+      expect(find.text('Last release notes'), findsNothing);
     });
   });
 }

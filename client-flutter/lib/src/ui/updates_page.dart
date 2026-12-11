@@ -4,6 +4,7 @@ import '../app/formats.dart';
 import '../app/session.dart';
 import '../app/version.dart';
 import '../ipc/client.dart';
+import '../platform/open_url.dart';
 import '../wire/wire.dart';
 import 'app.dart';
 import 'theme/app_colors.dart';
@@ -11,8 +12,9 @@ import 'theme/app_typography.dart';
 import 'update_banner.dart';
 import 'widgets/iron_widgets.dart';
 
-/// The Updates screen: the live status block (versions, last check, "Check
-/// now", the offered update's affordance — the same widget the Home banner
+/// The Updates screen: the live status block (versions, the age of the last
+/// successful check, staleness and failing-check warnings, "Check now", the
+/// offered update's affordance — the same widget the Home banner
 /// uses) and the update policy (three persisted flags — the master switch
 /// and the two transports the daemon may check/download over).
 ///
@@ -21,10 +23,27 @@ import 'widgets/iron_widgets.dart';
 /// the other fields, each toggle applies immediately as a read-modify-write:
 /// fetch the current document, change the one flag, send it back.
 class UpdatesPage extends StatefulWidget {
-  const UpdatesPage({super.key, required this.client, required this.session});
+  const UpdatesPage({
+    super.key,
+    required this.client,
+    required this.session,
+    this.clock,
+    this.host,
+  });
 
   final DaemonClient client;
   final DaemonSession session;
+
+  /// The wall clock the check age is measured against (tests pin it);
+  /// null = [DateTime.now].
+  final DateTime Function()? clock;
+
+  /// The OS the release-notes link opens on; null = [HostOs.current].
+  final HostOs? host;
+
+  /// With automatic checks on, no successful check for this long means the
+  /// daily checks are failing (the daemon checks about every 24 h).
+  static const failingChecksAfter = Duration(days: 7);
 
   @override
   State<UpdatesPage> createState() => _UpdatesPageState();
@@ -182,7 +201,15 @@ class _UpdatesPageState extends State<UpdatesPage> {
     );
   }
 
+  Future<void> _openNotes(String url) async {
+    final ok = await openUrl(url, host: widget.host);
+    if (!ok && mounted) {
+      showSnack(context, 'Could not open $url', error: true);
+    }
+  }
+
   Widget _updateStatusBlock(IronTheme t) {
+    final now = (widget.clock ?? DateTime.now)();
     final s = widget.session;
     final st = s.updateStatus;
     final offered = s.offeredUpdate;
@@ -195,9 +222,29 @@ class _UpdatesPageState extends State<UpdatesPage> {
       // The verb answered "unimplemented" (or has not answered yet).
       detail = 'This daemon does not support update checks.';
     } else {
-      final at = st.checkedAt;
-      detail = 'Last checked: ${at == null ? 'Never' : formatTimestamp(at)}';
+      // checked_at is the last SUCCESSFUL check (a failed one keeps the
+      // previous verdict); the wire carries no failed-attempt stamp. The
+      // daemon holds it in memory, so it is absent again after a restart.
+      final age = timestampAge(st.checkedAt, now: now);
+      detail = age == null
+          ? 'Last successful check: none yet'
+          : 'Last successful check: ${formatAge(age)} '
+                '(${formatTimestamp(st.checkedAt)})';
     }
+    final checkAge = timestampAge(st?.checkedAt, now: now);
+    // Automatic checks on, a transport available, yet nothing succeeded
+    // for a week: the checks are failing (host unreachable or blocked).
+    // The settings document may still be loading — no hint until it is.
+    final checksFailing =
+        s.connected &&
+        st != null &&
+        _doc?.autoUpdate == true &&
+        st.transport != 'disabled' &&
+        checkAge != null &&
+        checkAge >= UpdatesPage.failingChecksAfter;
+    final staleNotes = st != null && st.stale && isOpenableUrl(st.notesUrl)
+        ? st.notesUrl
+        : null;
     final canCheck = s.connected && st != null;
     final small = Theme.of(context).textTheme.bodySmall;
     return Padding(
@@ -231,6 +278,33 @@ class _UpdatesPageState extends State<UpdatesPage> {
                         padding: const EdgeInsets.only(top: 3),
                         child: Text(
                           'Checks are disabled by the transport settings.',
+                          style: small?.copyWith(
+                            color: context.appColors.warning,
+                          ),
+                        ),
+                      ),
+                    if (s.connected && st != null && st.stale)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          'The update feed is past its expiry date: the '
+                          'publisher has not refreshed it for a long time, so '
+                          'newer versions may be missing here. Check the '
+                          "project's release page.",
+                          style: small?.copyWith(
+                            color: context.appColors.warning,
+                          ),
+                        ),
+                      ),
+                    if (checksFailing)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          'No successful check for ${checkAge.inDays} days '
+                          'although automatic checks are on — the checks are '
+                          'probably failing (update host unreachable or '
+                          'blocked). The daemon log on the Logs screen has the '
+                          'reason.',
                           style: small?.copyWith(
                             color: context.appColors.warning,
                           ),
@@ -270,6 +344,13 @@ class _UpdatesPageState extends State<UpdatesPage> {
           if (offered != null && s.connected) ...[
             const SizedBox(height: 10),
             UpdateActions(session: s, status: offered),
+          ] else if (staleNotes != null && s.connected) ...[
+            const SizedBox(height: 10),
+            IronButton(
+              label: 'Last release notes',
+              icon: Icons.open_in_new,
+              onPressed: () => _openNotes(staleNotes),
+            ),
           ],
         ],
       ),

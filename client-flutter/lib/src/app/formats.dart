@@ -60,6 +60,30 @@ String formatRelativeTime(String? rfc3339, {DateTime? now}) {
   return '${age.inDays} d ago';
 }
 
+/// The age of an RFC 3339 timestamp relative to [now]; null for an absent,
+/// empty, unparseable or zero stamp (year 1). A stamp ahead of [now] (clock
+/// skew) is a zero age, never negative.
+Duration? timestampAge(String? rfc3339, {DateTime? now}) {
+  if (rfc3339 == null || rfc3339.isEmpty) return null;
+  final parsed = DateTime.tryParse(rfc3339);
+  if (parsed == null || parsed.year < 1971) return null;
+  final age = (now ?? DateTime.now()).toUtc().difference(parsed.toUtc());
+  return age.isNegative ? Duration.zero : age;
+}
+
+/// A spelled-out age for status lines: `just now` / `1 minute ago` /
+/// `5 minutes ago` / `1 hour ago` / `3 hours ago` / `yesterday` (24–48 h) /
+/// `4 days ago`. Elapsed time, not calendar days, so it never contradicts
+/// the hour buckets below one day.
+String formatAge(Duration age) {
+  String plural(int n, String unit) => n == 1 ? '1 $unit' : '$n ${unit}s';
+  if (age.inMinutes < 1) return 'just now';
+  if (age.inHours < 1) return '${plural(age.inMinutes, 'minute')} ago';
+  if (age.inDays < 1) return '${plural(age.inHours, 'hour')} ago';
+  if (age.inDays == 1) return 'yesterday';
+  return '${age.inDays} days ago';
+}
+
 /// How long ago a unix-millisecond instant was, with second granularity in
 /// the first minute (the Traffic screen's "what is happening now"): `just now`
 /// (under 5 s, or ahead of [now] through clock skew) / `42 s ago` /

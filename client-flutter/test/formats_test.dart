@@ -81,4 +81,46 @@ void main() {
       expect(formatAgoMillis(0, now: now), 'never');
     });
   });
+
+  group('timestampAge / formatAge', () {
+    final now = DateTime.utc(2026, 6, 10, 15, 0, 0);
+    String age(String stamp) => formatAge(timestampAge(stamp, now: now)!);
+
+    test('absent, empty, unparseable or zero stamps have no age', () {
+      expect(timestampAge(null, now: now), isNull);
+      expect(timestampAge('', now: now), isNull);
+      expect(timestampAge('soon', now: now), isNull);
+      expect(timestampAge('0001-01-01T00:00:00Z', now: now), isNull);
+    });
+
+    test('a stamp ahead of the clock is a zero age', () {
+      expect(timestampAge('2026-06-10T16:00:00Z', now: now), Duration.zero);
+      expect(age('2026-06-10T16:00:00Z'), 'just now');
+    });
+
+    test('just now under a minute', () {
+      expect(age('2026-06-10T15:00:00Z'), 'just now');
+      expect(age('2026-06-10T14:59:01Z'), 'just now');
+    });
+
+    test('minutes under an hour, singular and plural', () {
+      expect(age('2026-06-10T14:59:00Z'), '1 minute ago');
+      expect(age('2026-06-10T14:00:01Z'), '59 minutes ago');
+    });
+
+    test('hours under a day, singular and plural', () {
+      expect(age('2026-06-10T14:00:00Z'), '1 hour ago');
+      expect(age('2026-06-09T15:00:01Z'), '23 hours ago');
+    });
+
+    test('yesterday from 24 h to just under 48 h', () {
+      expect(age('2026-06-09T15:00:00Z'), 'yesterday');
+      expect(age('2026-06-08T15:00:01Z'), 'yesterday');
+    });
+
+    test('whole days from 48 h', () {
+      expect(age('2026-06-08T15:00:00Z'), '2 days ago');
+      expect(age('2026-05-31T15:00:00Z'), '10 days ago');
+    });
+  });
 }
