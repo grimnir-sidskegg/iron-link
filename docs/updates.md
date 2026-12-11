@@ -102,8 +102,8 @@ it:
    documents what to review and the checks it enforces.
 3. Commit the signed pair to `updates/` on `main` and push (the script
    prints the commands); the publish-update workflow verifies it, refuses a
-   `seq` that does not increase over the manifest it replaces, and mirrors it
-   to the release assets and the legacy `updates` branch. The manifest
+   `seq` that does not increase over the manifest it replaces, and uploads it
+   to the release assets. The manifest
    commit may share a push with other commits, in any order: the `seq` gate
    (`scripts/check-update-seq.sh`) compares against the manifest as it was
    before the last commit that changed it, not against `HEAD^`.

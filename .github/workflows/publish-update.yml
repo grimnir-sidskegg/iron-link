@@ -2,7 +2,7 @@ name: Publish update manifest
 
 # Runs when the signed update manifest lands on main (updates/update.json +
 # update.json.minisig, signed offline — see scripts/sign-update.sh). The job
-# is a gate first and a mirror second:
+# is a gate first and a publisher second:
 #
 #   1. verify the pair with the daemon's own verifier against the compiled-in
 #      public keys — a corrupted, mis-signed, or edited-after-signing pair
@@ -12,12 +12,9 @@ name: Publish update manifest
 #      (scripts/check-update-seq.sh); clients treat a lower seq as a rollback
 #      attack, and an equal seq would create two permanently-valid views;
 #   3. upload the verified pair as assets of the matching GitHub release, so
-#      releases/latest/download serves it (the daemon's fallback mirror URL);
-#   4. mirror it to the legacy "updates" branch — v0.2.0 daemons have only
-#      that branch URL compiled in and check fail-soft, so retiring the
-#      branch would silently strand them.
+#      releases/latest/download serves it (the daemon's fallback mirror URL).
 #
-# The mirror/upload steps only ever copy bytes that passed step 1; a
+# The upload step only ever copies bytes that passed step 1; a
 # compromised workflow can at worst refuse to publish, never forge.
 #
 # Third-party actions are pinned by commit SHA — same rationale as build.yml.
@@ -33,7 +30,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: write # upload release assets + push the mirror branch
+      contents: write # upload release assets
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -86,21 +83,3 @@ jobs:
               -o /dev/null
             echo "uploaded ${name} to release ${version}"
           done
-
-      - name: Mirror to the legacy updates branch
-        run: |
-          version=$(jq -er .version updates/update.json)
-          seq=$(jq -er .seq updates/update.json)
-          git fetch origin updates
-          git worktree add --detach ../updates-mirror origin/updates
-          cp updates/update.json updates/update.json.minisig ../updates-mirror/
-          cd ../updates-mirror
-          git add update.json update.json.minisig
-          if git diff --cached --quiet; then
-            echo "legacy branch already carries this manifest — nothing to mirror"
-            exit 0
-          fi
-          git -c user.name="github-actions[bot]" \
-              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -m "update manifest ${version} seq ${seq}"
-          git push origin HEAD:updates

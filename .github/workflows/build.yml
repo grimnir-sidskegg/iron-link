@@ -153,7 +153,6 @@ jobs:
           slug = sys.argv[1]
           for url in (
               f"https://raw.githubusercontent.com/{slug}/main/updates/update.json",
-              f"https://raw.githubusercontent.com/{slug}/updates/update.json",  # legacy branch
           ):
               try:
                   with urllib.request.urlopen(url, timeout=10) as r:
