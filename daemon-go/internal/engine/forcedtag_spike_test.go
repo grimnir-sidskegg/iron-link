@@ -28,8 +28,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xtls/xray-core/common/session"
 	xnet "github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/common/session"
 	xcore "github.com/xtls/xray-core/core"
 )
 

@@ -70,7 +70,7 @@ func TestAppForBuckets(t *testing.T) {
 	}
 
 	c.counterFor(firefox, outcomeProxy).up.Add(100)
-	c.counterFor(adapter.InboundContext{}, outcomeProxy).down.Add(7)                             // no ProcessInfo → unattributed
+	c.counterFor(adapter.InboundContext{}, outcomeProxy).down.Add(7)                                        // no ProcessInfo → unattributed
 	c.counterFor(adapter.InboundContext{ProcessInfo: &adapter.ConnectionOwner{}}, outcomeProxy).down.Add(3) // empty path → unattributed
 
 	got := map[string]AppBytes{}

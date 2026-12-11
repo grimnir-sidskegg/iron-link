@@ -336,7 +336,7 @@ func TestInboundTagRoutingUDPPinsAllDestsAndSurvivesReDispatch(t *testing.T) {
 			t.Fatalf("shared inbound-tag ctx: %s egressed %q, want %q (routing must NOT be consumed)", name, got, markerB)
 		}
 	}
-	t.Logf("INBOUND-TAG ROUTING: pins multi-dest AND survives re-dispatch on a shared ctx (both PacketConns egress-b). "+
+	t.Logf("INBOUND-TAG ROUTING: pins multi-dest AND survives re-dispatch on a shared ctx (both PacketConns egress-b). " +
 		"The routing attribute is stable where the forced tag is one-shot -> routing is the robust choice for UDP backends.")
 }
 
