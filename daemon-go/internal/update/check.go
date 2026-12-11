@@ -38,7 +38,8 @@ const (
 )
 
 // ErrRollback marks a manifest whose seq is below the persisted
-// last-seen floor: a replayed old manifest (rollback/freeze attack) —
+// last-seen floor or the compiled-in build floor (Config.SeqFloor): a
+// replayed old manifest (rollback/freeze attack) —
 // never a routine condition, so it is distinct from fetch errors.
 var ErrRollback = errors.New("update: manifest seq below last seen")
 
@@ -76,6 +77,14 @@ type Config struct {
 	Transport http.RoundTripper
 	// SeqStore holds the persisted anti-downgrade floor. Required.
 	SeqStore SeqStore
+	// SeqFloor is the minimum manifest seq the build accepts, compiled in
+	// at release time as the seq that was published when the release was
+	// built. It stands in for the persisted floor while that is lower (a
+	// fresh install has none), so a replay of an older validly-signed
+	// manifest is refused from the first check on. Like the persisted
+	// floor it is inclusive: a manifest with seq == SeqFloor is accepted.
+	// It is never written to the store. 0 disables it.
+	SeqFloor uint64
 	// Now is the clock (tests inject a fixed one); nil means time.Now.
 	Now func() time.Time
 
@@ -231,6 +240,9 @@ func evaluate(cfg Config, keys []trustedKey, manifestJSON, sig []byte) (*Result,
 	}
 	if m.Seq < last {
 		return nil, fmt.Errorf("%w: manifest seq %d < last seen %d", ErrRollback, m.Seq, last)
+	}
+	if m.Seq < cfg.SeqFloor {
+		return nil, fmt.Errorf("%w: manifest seq %d < build floor %d", ErrRollback, m.Seq, cfg.SeqFloor)
 	}
 	// A recovery signature means a key is gone (lost or compromised): retire
 	// exactly the compiled-in keys the signed manifest lists in

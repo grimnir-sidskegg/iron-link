@@ -514,6 +514,55 @@ func TestCheckAllMirrorsFail(t *testing.T) {
 	}
 }
 
+// TestCheckBuildSeqFloor pins the compiled-in floor: it refuses an older
+// manifest on a fresh install, is inclusive (the manifest published when the
+// release was built stays acceptable), yields to a higher persisted floor,
+// is never persisted itself, and a manifest it refuses revokes nothing.
+func TestCheckBuildSeqFloor(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		stored       uint64
+		floor        uint64
+		seq          int
+		wantRollback bool
+		wantSets     []uint64
+	}{
+		{name: "fresh install, seq below floor", floor: 7, seq: 6, wantRollback: true},
+		{name: "fresh install, seq equal to floor", floor: 7, seq: 7, wantSets: []uint64{7}},
+		{name: "fresh install, seq above floor", floor: 7, seq: 8, wantSets: []uint64{8}},
+		{name: "stored floor above build floor wins", stored: 10, floor: 7, seq: 8, wantRollback: true},
+		{name: "stored floor above build floor, equal seq", stored: 10, floor: 7, seq: 10},
+		{name: "build floor above stored floor wins", stored: 3, floor: 7, seq: 5, wantRollback: true},
+		{name: "zero floor disables", seq: 1, wantSets: []uint64{1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, recovery, keys := genTestKeys(t)
+			// Recovery-signed with a revoke list: a refused manifest must
+			// also leave the revocation state alone.
+			srv := serveSigned(t, recovery, tc.seq, keyIDHex(keys[0].pub.ID()))
+			store := &memSeqStore{seq: tc.stored}
+			cfg := checkConfig(srv, store, keys, "v1.0.0")
+			cfg.SeqFloor = tc.floor
+			res, err := Check(context.Background(), cfg)
+			if tc.wantRollback {
+				if !errors.Is(err, ErrRollback) {
+					t.Fatalf("want ErrRollback, got %v (%+v)", err, res)
+				}
+				if len(store.sets) != 0 || len(store.revoked) != 0 {
+					t.Fatalf("a refused manifest changed state: sets=%v revoked=%X", store.sets, store.revoked)
+				}
+				return
+			}
+			if err != nil || !res.Available {
+				t.Fatalf("Check: %+v, %v", res, err)
+			}
+			if fmt.Sprint(store.sets) != fmt.Sprint(tc.wantSets) {
+				t.Fatalf("seq sets = %v, want %v", store.sets, tc.wantSets)
+			}
+		})
+	}
+}
+
 // countingServer serves a pair like serveManifest and counts the requests
 // it receives.
 func countingServer(t *testing.T, manifest, sig []byte) (*httptest.Server, *int) {

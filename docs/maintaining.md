@@ -74,7 +74,10 @@ The version is stamped at build time — `-X main.version` into the daemon,
 `--dart-define=IRON_LINK_VERSION` into the client, `/DAppVersion` into the
 Windows installer — and `vX.Y.Z` tags are the source of truth. A tag with a
 pre-release suffix (`v1.2.0-alpha.1`) is marked as a GitHub pre-release and
-is excluded from stable release-notes ranges.
+is excluded from stable release-notes ranges. A tag build also stamps
+`-X main.updateSeqFloor` with the update manifest `seq` published at build
+time (read from `main`; 0 with a warning when unreachable, 0 on dispatch
+builds) — the daemon's minimum accepted manifest `seq` (docs/updates.md).
 
 ## Releases
 

@@ -29,6 +29,13 @@ import (
 // (the repo root has no go.mod, so the module version reads "(devel)").
 var version = "dev"
 
+// updateSeqFloor is the update manifest seq that was published when this
+// build was made, set with `-ldflags "-X main.updateSeqFloor=N"` by the tag
+// build. The update check refuses any manifest below it even before a seq has
+// been persisted (update.Config.SeqFloor). Unstamped builds keep "0": no
+// build floor.
+var updateSeqFloor = "0"
+
 func main() {
 	// The version flag must short-circuit BEFORE the Windows service dispatch:
 	// maybeRunWindows treats ANY argument as a service subcommand and errors on

@@ -64,7 +64,14 @@ never retired, a recovery manifest without the list retires nothing, and the
 field is ignored on a current-signed manifest. Daemons up to v0.3.2 ignore
 the field and retire every key but `recovery` on any recovery-signed
 manifest. A monotonic `seq`, mirrored in the signature's trusted comment,
-rejects replayed older manifests.
+rejects replayed older manifests: the daemon persists the highest `seq` it
+has accepted and refuses anything lower. A release build also carries a
+compiled-in floor — the `seq` that was published when it was built — so a
+fresh install, which has nothing persisted yet, refuses older manifests from
+its first check. Both floors are inclusive (a manifest whose `seq` equals the
+floor is accepted, so the manifest published at build time stays valid; the
+release's own manifest carries the next `seq`), and the higher of the two
+applies. Unstamped and dispatch builds carry floor 0.
 The installer is pinned by `sha256` and size, and re-hashed right before the
 client launches it.
 

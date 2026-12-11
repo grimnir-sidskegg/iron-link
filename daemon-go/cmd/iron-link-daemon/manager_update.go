@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -253,15 +254,37 @@ func chooseUpdateTransport(settings api.Settings, sess *engine.Session) (http.Ro
 	return nil, ""
 }
 
+// parseUpdateSeqFloor parses the stamped updateSeqFloor: a decimal seq,
+// blank meaning 0.
+func parseUpdateSeqFloor(raw string) (uint64, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, nil
+	}
+	floor, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("stamped update seq floor %q is not a decimal seq", raw)
+	}
+	return floor, nil
+}
+
 // runUpdateCheck fetches and evaluates the manifest, then caches the result
 // under mu. Errors are informational only (a blocked endpoint is normal for
 // this daemon) and keep the previous cached result.
 func (m *manager) runUpdateCheck(ctx context.Context, transport http.RoundTripper, mode string) {
+	floor, err := parseUpdateSeqFloor(updateSeqFloor)
+	if err != nil {
+		// A mis-stamped build: refuse to check rather than check without
+		// the floor the release meant to carry.
+		m.logSink("warn", fmt.Sprintf("update check (%s) skipped: %v", mode, err))
+		return
+	}
 	res, err := update.Check(ctx, update.Config{
 		CurrentVersion: m.version,
 		ManifestURLs:   m.manifestURLs(),
 		Transport:      transport,
 		SeqStore:       m.updateStateStore(),
+		SeqFloor:       floor,
 		Now:            m.updateNow, // nil = time.Now
 	})
 	// Drop any keep-alive connection: a tunnel-dialled idle conn must not

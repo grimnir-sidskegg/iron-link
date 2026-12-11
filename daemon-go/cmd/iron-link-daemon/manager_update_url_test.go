@@ -49,3 +49,27 @@ func TestApplyUpdateURLOverride(t *testing.T) {
 		})
 	}
 }
+
+// TestParseUpdateSeqFloor: the stamped build floor is a decimal seq; the
+// unstamped default and a blank stamp mean no floor; anything else is an
+// error (the check is then skipped, not run without the floor).
+func TestParseUpdateSeqFloor(t *testing.T) {
+	for _, tc := range []struct {
+		raw     string
+		want    uint64
+		wantErr bool
+	}{
+		{raw: updateSeqFloor, want: 0}, // the unstamped default
+		{raw: "", want: 0},
+		{raw: " 12 ", want: 12},
+		{raw: "18446744073709551615", want: 1<<64 - 1},
+		{raw: "-1", wantErr: true},
+		{raw: "0x10", wantErr: true},
+		{raw: "seven", wantErr: true},
+	} {
+		got, err := parseUpdateSeqFloor(tc.raw)
+		if (err != nil) != tc.wantErr || got != tc.want {
+			t.Fatalf("parseUpdateSeqFloor(%q) = %d, %v; want %d, err=%v", tc.raw, got, err, tc.want, tc.wantErr)
+		}
+	}
+}
