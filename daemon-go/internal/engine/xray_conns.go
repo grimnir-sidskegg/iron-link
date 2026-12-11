@@ -243,7 +243,7 @@ func (t *xrayConnTracker) add(c net.Conn) bool {
 func connClosed(c net.Conn) bool {
 	var sc syscall.Conn
 	switch v := c.(type) {
-	case *internet.PacketConnWrapper:
+	case *xnet.PacketConnWrapper:
 		sc, _ = v.PacketConn.(syscall.Conn)
 	case syscall.Conn:
 		sc = v

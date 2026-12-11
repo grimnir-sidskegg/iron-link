@@ -475,7 +475,22 @@ func (s *Session) SelectedOutbound() (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return sel.Now(), true
+	if now := groupNow(sel); now != "" {
+		return now, true
+	}
+	if all := sel.All(); len(all) > 0 {
+		return all[0], true
+	}
+	return "", false
+}
+
+// groupNow is a group's current TCP pick ("" before it has one). sing-box
+// 1.14.9 replaced OutboundGroup.Now() with Selected(network).
+func groupNow(g adapter.OutboundGroup) string {
+	if o := g.Selected(N.NetworkTCP); o != nil {
+		return o.Tag()
+	}
+	return ""
 }
 
 // LiveOutbound is SelectedOutbound descended one level: when the selected member
@@ -483,10 +498,10 @@ func (s *Session) SelectedOutbound() (string, bool) {
 // otherwise the selected member. This is the true live node behind an active
 // Auto selection.
 //
-// Now() may briefly be "" only in the window between PostStart and the first
+// The pick may briefly be "" only in the window between PostStart and the first
 // probe sweep; after the first sweep a urltest ALWAYS holds a pick (it installs
 // the first member even when every probe failed), so "" falls back to the group
-// tag. NOTE: Now() reads the pick without synchronizing against the sweep
+// tag. NOTE: the pick is read the pick without synchronizing against the sweep
 // goroutine (upstream sing-box); a `-race` run may flag protocol/group, which is
 // not ours to fix under the pin (the shipping gate runs no -race).
 func (s *Session) LiveOutbound() (string, bool) {
@@ -497,7 +512,7 @@ func (s *Session) LiveOutbound() (string, bool) {
 	if b := s.box.Load(); b != nil {
 		if ob, found := b.Outbound().Outbound(selected); found {
 			if g, isGroup := ob.(adapter.OutboundGroup); isGroup {
-				if now := g.Now(); now != "" {
+				if now := groupNow(g); now != "" {
 					return now, true
 				}
 			}

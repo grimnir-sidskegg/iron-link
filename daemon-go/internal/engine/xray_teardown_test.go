@@ -59,9 +59,9 @@ func (blockingDialer) DestIpAddress() net.IP { return nil }
 // a dial after Close is refused. A dial whose context carries no tracked
 // instance is left alone.
 func TestXrayCloseCancelsPendingDials(t *testing.T) {
-	inst := buildTestXrayClient(t, "vless://"+teardownUUID+"@203.0.113.10:443?type=tcp&security=none#n", "@iron-link-test-pending-dial")
+	inst := buildTestXrayClient(t, "vless://"+teardownUUID+"@10.0.0.10:443?type=tcp&security=none#n", "@iron-link-test-pending-dial")
 	d := lifetimeDialer{inner: blockingDialer{}}
-	dest := xnet.TCPDestination(xnet.ParseAddress("203.0.113.10"), 443)
+	dest := xnet.TCPDestination(xnet.ParseAddress("10.0.0.10"), 443)
 	// The xhttp shape: the dial context is detached from any cancellation but
 	// still carries the instance.
 	ctx := context.WithoutCancel(context.WithValue(context.Background(), xcore.XrayKey(1), inst))

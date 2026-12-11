@@ -43,6 +43,7 @@ import (
 
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/service"
 
@@ -92,11 +93,36 @@ func newBoxResolver(ctx context.Context, opts option.Options) (*boxResolver, err
 	if opts.Route != nil {
 		resolveOpts = opts.Route.DefaultDomainResolver
 	}
-	q, err := adapter.DNSQueryOptionsFrom(ctx, resolveOpts)
+	q, err := dnsQueryOptions(ctx, resolveOpts)
 	if err != nil {
 		return nil, err
 	}
 	return &boxResolver{router: router, opts: q}, nil
+}
+
+// dnsQueryOptions turns route.default_domain_resolver into lookup options: no
+// resolver (or no server) leaves the router's default; a named server must
+// exist in the box. sing-box 1.14.9 dropped its exported helper for this
+// (adapter.DNSQueryOptionsFrom); dialer.NewDNSQueryOptions falls back to the
+// network manager's defaults instead, which this lookup does not want.
+func dnsQueryOptions(ctx context.Context, o *option.DomainResolveOptions) (adapter.DNSQueryOptions, error) {
+	if o == nil || o.Server == "" {
+		return adapter.DNSQueryOptions{}, nil
+	}
+	transport, ok := service.FromContext[adapter.DNSTransportManager](ctx).Transport(o.Server)
+	if !ok {
+		return adapter.DNSQueryOptions{}, fmt.Errorf("domain resolver not found: %s", o.Server)
+	}
+	return adapter.DNSQueryOptions{
+		Transport:              transport,
+		Strategy:               C.DomainStrategy(o.Strategy),
+		DisableCache:           o.DisableCache,
+		DisableOptimisticCache: o.DisableOptimisticCache,
+		RewriteTTL:             o.RewriteTTL,
+		Timeout:                time.Duration(o.Timeout),
+		ClientSubnet:           o.ClientSubnet.Build(netip.Prefix{}),
+		DisableReverseMapping:  true,
+	}, nil
 }
 
 // dnsServerPortForTest, when set, is the port of every server in the DNS-only

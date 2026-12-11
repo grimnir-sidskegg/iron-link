@@ -59,8 +59,13 @@ func TestCompileXrayClientBuildsAllVariants(t *testing.T) {
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg, err := CompileXrayClient(testVless(tc.security, tc.transport, tc.flow),
-				fmt.Sprintf("@il-test-stub-%d", i))
+			v := testVless(tc.security, tc.transport, tc.flow)
+			if tc.security.Kind == ilproxy.SecurityNone {
+				// xray refuses plain VLESS to a public address (see
+				// TestCompileXrayRefusesPlainVlessToPublicAddress).
+				v.Address = "10.0.0.1"
+			}
+			cfg, err := CompileXrayClient(v, fmt.Sprintf("@il-test-stub-%d", i))
 			if err != nil {
 				t.Fatalf("CompileXrayClient: %v", err)
 			}
@@ -276,4 +281,24 @@ func TestDropDownloadDomainStrategy(t *testing.T) {
 		t.Errorf("download sockopt = %v, want only domainStrategy removed", sockopt)
 	}
 	dropDownloadDomainStrategy(map[string]any{"network": "tcp"}) // no xhttp: no panic
+}
+
+// TestCompileXrayRefusesPlainVlessToPublicAddress pins an upstream policy the
+// daemon passes through as is: xray will not build a VLESS outbound with no
+// TLS, REALITY or VLESS encryption whose server is a public address. Such a
+// node fails to start on xray with xray's own error (sing-box still dials it).
+func TestCompileXrayRefusesPlainVlessToPublicAddress(t *testing.T) {
+	v := testVless(ilproxy.Security{Kind: ilproxy.SecurityNone}, ilproxy.Transport{Kind: ilproxy.TransportTCP}, "")
+	cfg, err := CompileXrayClient(v, "@il-test-stub-plain-public")
+	if err != nil {
+		t.Fatalf("CompileXrayClient: %v", err)
+	}
+	xinst, err := BuildXray(cfg)
+	if err == nil {
+		xinst.Close()
+		t.Fatal("xray accepted plain VLESS to a public address; the upstream policy changed")
+	}
+	if !strings.Contains(err.Error(), "vless without TLS") {
+		t.Fatalf("unexpected error: %v", err)
+	}
 }

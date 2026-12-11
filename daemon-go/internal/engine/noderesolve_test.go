@@ -240,7 +240,9 @@ func TestXrayNodeDomainResolvesThroughSettingsDNS(t *testing.T) {
 	for _, tc := range transports {
 		t.Run(tc.name, func(t *testing.T) {
 			port := serveXrayNode(t, tc.server)
-			domain := tc.name + ".node.example.com"
+			// A reserved .test name: xray refuses plain VLESS to a public
+			// server, and these local test nodes speak plain VLESS.
+			domain := tc.name + ".node.test"
 			link := fmt.Sprintf("vless://%s@%s:%d?%s&security=none&encryption=none#n", teardownUUID, domain, port, tc.query)
 			be := newXrayBackend(buildTestXrayClient(t, link, "@il-test-noderes-"+tc.name))
 			defer be.Close()
