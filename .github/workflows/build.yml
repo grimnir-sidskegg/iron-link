@@ -112,6 +112,16 @@ jobs:
 
       # Pinned so a new stable release cannot change analyzer or build
       # behaviour under an unchanged tree. Bump together with local tooling.
+      # flutter-action unpacks the SDK with `unzip` from the runner's bash,
+      # which the Windows image no longer ships.
+      - name: unzip for flutter-action (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --version=6.0 --no-progress -y
+          }
+
       - name: Install Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
