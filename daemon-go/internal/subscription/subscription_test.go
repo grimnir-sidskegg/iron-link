@@ -93,6 +93,67 @@ func TestParseBase64VariantsAndBOM(t *testing.T) {
 	}
 }
 
+// TestParseBase64Whitespace: a base64 body wrapped or indented with any mix
+// of \n, \r\n, spaces and tabs still decodes, in every alphabet.
+func TestParseBase64Whitespace(t *testing.T) {
+	plain := linkA + "\n" + linkB
+	wrap := func(s string, n int, sep string) string {
+		var b strings.Builder
+		for i := 0; i < len(s); i += n {
+			b.WriteString(s[i:min(i+n, len(s))])
+			b.WriteString(sep)
+		}
+		return b.String()
+	}
+	for name, enc := range map[string]*base64.Encoding{
+		"std":    base64.StdEncoding,
+		"rawstd": base64.RawStdEncoding,
+		"url":    base64.URLEncoding,
+		"rawurl": base64.RawURLEncoding,
+	} {
+		encoded := enc.EncodeToString([]byte(plain))
+		for sepName, body := range map[string]string{
+			"lf76":     wrap(encoded, 76, "\n"),
+			"crlf64":   wrap(encoded, 64, "\r\n"),
+			"spaces":   "  " + wrap(encoded, 40, " \n  "),
+			"tabs":     "\t" + wrap(encoded, 50, "\t\n"),
+			"trailing": encoded + "\n\n \t\n",
+		} {
+			o, err := Parse(body, "s", FormatAuto)
+			if err != nil || len(o.Nodes) != 2 || o.Format != FormatLinks {
+				t.Errorf("%s/%s: err=%v outcome=%+v", name, sepName, err, o)
+			}
+		}
+	}
+}
+
+// TestParsePlainNotMisdecoded: plain bodies stay plain. A plain link list is
+// not base64 (':' is outside every alphabet); a plain body made only of
+// base64-alphabet characters decodes to bytes without a link and therefore
+// is not taken as base64 either.
+func TestParsePlainNotMisdecoded(t *testing.T) {
+	o, err := Parse(linkA+"\n"+linkB+"\n", "s", FormatAuto)
+	if err != nil || len(o.Nodes) != 2 {
+		t.Fatalf("plain list: %v, %+v", err, o)
+	}
+	if o.Nodes[0].DisplayName() != "node-a" {
+		t.Errorf("plain list misread: first node %q", o.Nodes[0].DisplayName())
+	}
+	// Alphabet-only text whose whitespace-stripped form ("helloworldabcd") is
+	// a valid base64 length: it decodes, but to no link, so it stays plain
+	// text — which carries no link either, hence an error, not a bogus node.
+	if decoded, ok := decodeBase64Body("hello world\nabcd\n"); ok {
+		t.Errorf("alphabet-only plain text taken as base64: %q", decoded)
+	}
+	if _, err := Parse("hello world\nabcd\n", "s", FormatAuto); err == nil {
+		t.Error("alphabet-only plain text must not yield nodes")
+	}
+	// Whitespace-only body is not base64 of anything.
+	if _, ok := decodeBase64Body(" \n\t\r\n"); ok {
+		t.Error("whitespace-only body must not decode")
+	}
+}
+
 func TestParseDedupsByIdentity(t *testing.T) {
 	// The same (protocol, uuid, endpoint) under two names is one node.
 	body := linkA + "\n" + strings.Replace(linkA, "#node-a", "#node-a-again", 1)

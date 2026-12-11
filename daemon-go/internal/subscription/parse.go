@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"ironlink/daemon/internal/proxy"
 	"ironlink/daemon/internal/store"
@@ -279,10 +280,20 @@ func parseLinks(body string) ([]rawEntry, []rawGroup, bool) {
 }
 
 // decodeBase64Body tries the four base64 alphabets over the whole body,
-// accepting a decode that looks like a link list. Go's decoder skips \r\n on
-// its own, so 76-column-wrapped bodies decode as-is.
+// accepting only a decode that contains a "://" link, so a plain-text body
+// that merely fits the alphabet stays plain text. All whitespace is dropped
+// first: Go's decoder skips only \r and \n, while bodies in the wild are also
+// wrapped or indented with spaces and tabs.
 func decodeBase64Body(body string) (string, bool) {
-	trimmed := strings.TrimSpace(body)
+	trimmed := strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, body)
+	if trimmed == "" {
+		return "", false
+	}
 	for _, enc := range []*base64.Encoding{
 		base64.StdEncoding, base64.RawStdEncoding,
 		base64.URLEncoding, base64.RawURLEncoding,
