@@ -48,7 +48,7 @@ const _hint =
 late Directory _tmp;
 
 String _write(String name, String content, {String? dir}) {
-  final path = '${dir ?? _tmp.path}/$name';
+  final path = '${dir ?? _tmp.path}${Platform.pathSeparator}$name';
   File(path).writeAsStringSync(content);
   return path;
 }

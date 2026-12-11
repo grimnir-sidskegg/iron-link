@@ -32,7 +32,7 @@ const shareLink =
     '&type=tcp#Smoke';
 
 /// One spawned daemon: its scratch config root, endpoint, process and typed
-/// client, plus its stderr (the startup log) for assertions.
+/// client, plus its stderr and log directory for log assertions.
 class _LiveDaemon {
   _LiveDaemon._(this.scratch, this.process, this.client, this.stderrLines);
 
@@ -59,11 +59,14 @@ class _LiveDaemon {
       environment: {
         'IRON_LINK_CONFIG_DIR': '${scratch.path}/config',
         'IRON_LINK_SOCKET': socket,
+        // Own log dir: an elevated run (the Windows CI runner) would
+        // otherwise write into the system log dir.
+        'IRON_LINK_LOG_DIR': '${scratch.path}${Platform.pathSeparator}logs',
         ...env,
       },
     );
     // Drain output so the daemon never blocks on a full pipe; stderr is
-    // kept line by line (the startup log lands there).
+    // kept line by line (pre-logger failures land there).
     process.stdout.drain<void>();
     final stderrLines = <String>[];
     process.stderr
@@ -84,10 +87,24 @@ class _LiveDaemon {
     fail('daemon socket never came up at $socket');
   }
 
-  /// Polls the daemon's stderr for a line containing [needle].
+  /// Polls the daemon's stderr and log files for a line containing
+  /// [needle]. The logger echoes to stderr only for a terminal or the
+  /// systemd journal (JOURNAL_STREAM, inherited on a systemd-run CI host),
+  /// so the files are the portable source.
   Future<bool> sawLog(String needle) async {
+    final logDir = Directory('${scratch.path}${Platform.pathSeparator}logs');
     for (var i = 0; i < 50; i++) {
       if (stderrLines.any((l) => l.contains(needle))) return true;
+      if (logDir.existsSync()) {
+        for (final f in logDir.listSync().whereType<File>()) {
+          if (!f.path.endsWith('.log')) continue;
+          try {
+            if (f.readAsStringSync().contains(needle)) return true;
+          } on FileSystemException {
+            // Rotated away mid-scan; the next pass sees the new file.
+          }
+        }
+      }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     return false;
@@ -307,7 +324,7 @@ void main() {
         expect(
           await second.sawLog('overridden by IRON_LINK_UPDATE_URL'),
           isTrue,
-          reason: 'startup log: ${second.stderrLines}',
+          reason: 'stderr: ${second.stderrLines}',
         );
         final st = await second.client.checkUpdate(force: true);
         expect(served, [
