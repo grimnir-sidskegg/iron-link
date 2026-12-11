@@ -9,6 +9,7 @@ import 'src/app/session.dart';
 import 'src/app/theme_controller.dart';
 import 'src/ipc/client.dart';
 import 'src/platform/tray/linux_tray.dart';
+import 'src/platform/tray/macos_tray.dart';
 import 'src/platform/tray/tray_controller.dart';
 import 'src/platform/tray/windows_tray.dart';
 import 'src/ui/app.dart';
@@ -23,14 +24,16 @@ Future<void> main() async {
   final themeController = await ThemeController.load();
 
   // System tray + hide-to-tray. The backend is platform-specific (Linux via
-  // StatusNotifierItem/DBus, Windows via a Win32 method channel; macOS lands
-  // next). init() is async and self-contained — it never throws past its own
-  // guard and only traps the window-close once a tray actually shows, so don't
-  // block first paint.
+  // StatusNotifierItem/DBus, Windows and macOS via a method channel to the
+  // native runner). init() is async and self-contained — it never throws past
+  // its own guard and only traps the window-close once a tray actually shows,
+  // so don't block first paint.
   final TrayController? tray = Platform.isLinux
       ? LinuxTray(client: client, session: session)
       : Platform.isWindows
       ? WindowsTray(client: client, session: session)
+      : Platform.isMacOS
+      ? MacosTray(client: client, session: session)
       : null;
   // The window shell is the same on every desktop OS: native title bar, a
   // floor on how small the seven-item nav rail can shrink, and a PORTRAIT

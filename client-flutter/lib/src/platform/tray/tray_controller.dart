@@ -3,7 +3,8 @@
 /// hide-to-tray window hook. A platform subclass renders the icon + menu and
 /// routes clicks back into these shared actions:
 ///   - [LinuxTray] serves the model over the StatusNotifierItem DBus protocol,
-///   - [WindowsTray] serializes it across a method channel to a native menu.
+///   - [WindowsTray] serializes it across a method channel to a native menu,
+///   - [MacosTray] does the same for an NSStatusItem in the menu bar.
 library;
 
 import 'dart:async';

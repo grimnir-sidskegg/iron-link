@@ -69,29 +69,9 @@ class WindowsTray extends TrayController {
   @override
   Future<void> platformSetMenu(List<TrayMenuItem> menu) async {
     _byId.clear();
-    _index(menu);
-    await _channel.invokeMethod('setMenu', {'items': _serialize(menu)});
+    indexTrayMenu(menu, _byId);
+    await _channel.invokeMethod('setMenu', {'items': serializeTrayMenu(menu)});
   }
-
-  void _index(List<TrayMenuItem> items) {
-    for (final it in items) {
-      _byId[it.id] = it;
-      if (it.isSubmenu) _index(it.children);
-    }
-  }
-
-  List<Object?> _serialize(List<TrayMenuItem> items) => [
-    for (final it in items)
-      if (it.isSeparator)
-        {'type': 'separator'}
-      else
-        {
-          'id': it.id,
-          'label': it.displayLabel,
-          'enabled': it.isEnabled,
-          if (it.isSubmenu) 'submenu': _serialize(it.children),
-        },
-  ];
 
   @override
   Future<void> platformSetIcon(TrayState state) async {
