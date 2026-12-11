@@ -64,6 +64,13 @@ const (
 	// "by app" panel). Empty list when no session runs; the client derives
 	// rates from the cumulative deltas.
 	CmdTrafficApps = "traffic_apps"
+	// CmdTrafficDestinations polls the session's per-app destination history:
+	// which hosts (sniffed domain, else IP) each app reached, with bytes,
+	// connection counts and first/last-seen times. Optional App narrows it to
+	// one app (the key traffic_apps reports); optional Since drops entries
+	// last seen before it. Empty list when no session runs. Memory-only and
+	// session-scoped: the daemon never persists or logs it.
+	CmdTrafficDestinations = "traffic_destinations"
 
 	// CmdDoctor runs the connection doctor — a battery of read-only network
 	// checks (the "Doctor" tab). Each check is one row; the reply is the
@@ -190,6 +197,13 @@ type Request struct {
 	// log_read (optional, default 0): the byte offset to read from — the
 	// previous chunk's next_offset.
 	LogOffset *int64 `json:"log_offset,omitempty"`
+
+	// traffic_destinations (optional): one app's key exactly as traffic_apps
+	// reports it ("" = the unattributed bucket); nil = every app.
+	App *string `json:"app,omitempty"`
+	// traffic_destinations (optional): unix milliseconds; only destinations
+	// last seen at or after it are returned. nil = the whole session.
+	Since *int64 `json:"since,omitempty"`
 }
 
 // ---- Response --------------------------------------------------------------
@@ -219,6 +233,7 @@ const (
 	StatusDiagnosis     = "diagnosis"
 	StatusSettings      = "settings"
 	StatusAppTraffic    = "app_traffic"
+	StatusDestinations  = "destinations"
 	StatusDoctorReport  = "doctor_report"
 	StatusUpdateStatus  = "update_status"
 	StatusLogHistory    = "log_history"
@@ -330,6 +345,46 @@ type RouteBytes struct {
 	Up   uint64 `json:"up"`
 	Down uint64 `json:"down"`
 }
+
+// DestinationTraffic is one (app, destination) pair of the session's
+// destination history (traffic_destinations).
+//
+// Host is the destination key: the sniffed domain (TLS SNI / HTTP Host /
+// QUIC) or a domain the proxy inbound was asked for, else the destination IP;
+// Kind says which ("domain" / "ip"). IP is the last destination IP seen for a
+// domain entry (omitted when unknown). Ports are the distinct destination
+// ports seen (capped). Up/Down are cumulative bytes, split per route outcome
+// in ByRoute (one key per route outcome any of its connections took, zero
+// bytes included — a blocked host shows "blocked"); Route is the outcome of the most
+// recent connection. Connections counts every connection opened, Active the
+// ones still open, Failed the closed ones that never received a byte back
+// (a dial error, a blocked connection, or a close before any data arrived).
+// It is a "no data received" count, not a precise failure reason: under the
+// TUN a refused or reset TCP connection may count as answered, and a socket
+// the client opens and closes without sending counts as failed.
+// FirstSeen / LastSeen are unix milliseconds.
+type DestinationTraffic struct {
+	App         string                `json:"app"`
+	Host        string                `json:"host"`
+	Kind        string                `json:"kind"`
+	IP          string                `json:"ip,omitempty"`
+	Ports       []uint16              `json:"ports,omitempty"`
+	Up          uint64                `json:"up"`
+	Down        uint64                `json:"down"`
+	ByRoute     map[string]RouteBytes `json:"by_route,omitempty"`
+	Route       string                `json:"route"`
+	Connections uint64                `json:"connections"`
+	Active      uint32                `json:"active"`
+	Failed      uint64                `json:"failed"`
+	FirstSeen   int64                 `json:"first_seen"`
+	LastSeen    int64                 `json:"last_seen"`
+}
+
+// Destination kinds (DestinationTraffic.Kind).
+const (
+	DestinationKindDomain = "domain"
+	DestinationKindIP     = "ip"
+)
 
 // DoctorCheck is one connection-doctor check's outcome — one row on the Doctor
 // tab. Status is a closed enum: "ok" (healthy), "warn" (works but a setting is
@@ -553,6 +608,10 @@ type Response struct {
 	// app_traffic (traffic_apps): cumulative per-app byte counts since session
 	// start (empty when no session runs)
 	Apps []AppTraffic `json:"apps,omitempty"`
+
+	// destinations (traffic_destinations): the session's per-app destination
+	// history, most recently seen first (omitted when empty / no session)
+	Destinations []DestinationTraffic `json:"destinations,omitempty"`
 
 	// doctor_report (doctor): the ordered connection-doctor checks
 	Checks []DoctorCheck `json:"checks,omitempty"`

@@ -230,6 +230,15 @@ class DaemonClient {
   Future<List<AppTraffic>> trafficApps() async =>
       (await _expect<AppTrafficResponse>(const TrafficAppsRequest())).apps;
 
+  /// `traffic_destinations` — the session's per-app destination history
+  /// (empty when no session runs). [app] narrows it to one app (`''` = the
+  /// unattributed bucket); [since] (unix ms) drops older destinations.
+  Future<List<DestinationTraffic>> trafficDestinations(
+          {String? app, int? since}) async =>
+      (await _expect<DestinationsResponse>(
+              TrafficDestinationsRequest(app: app, since: since)))
+          .destinations;
+
   /// `doctor` — the ordered connection-doctor checks (one row each).
   Future<List<DoctorCheck>> doctor() async =>
       (await _expect<DoctorReportResponse>(const DoctorRequest())).checks;

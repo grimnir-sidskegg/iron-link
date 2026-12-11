@@ -53,6 +53,10 @@ type TrafficCounter struct {
 
 	mu   sync.Mutex
 	apps map[string]*appBytes
+
+	// dests is the per-app destination history (destinations.go): which hosts
+	// each app reached this session. Memory-only, bounded.
+	dests destTable
 }
 
 // routeOutcomes are the buckets one app's bytes split into, by the matched
@@ -112,6 +116,23 @@ type AppBytes struct {
 // unattributedKey buckets connections with no resolved owning process.
 const unattributedKey = ""
 
+// appKey is the per-app bucket key of a routed connection: the owning
+// process's executable path, or unattributedKey when none was resolved.
+func appKey(metadata adapter.InboundContext) string {
+	if metadata.ProcessInfo != nil && metadata.ProcessInfo.ProcessPath != "" {
+		return metadata.ProcessInfo.ProcessPath
+	}
+	return unattributedKey
+}
+
+// Destinations returns the session's per-app destination history: the
+// entries last seen at or after since (unix ms; 0 = all), for one app when app
+// is non-nil (its key as AppTotals reports it; "" = unattributed), most
+// recently seen first.
+func (c *TrafficCounter) Destinations(app *string, since int64) []DestinationBytes {
+	return c.dests.snapshot(app, since)
+}
+
 // Totals returns the cumulative (upload, download) byte counts.
 func (c *TrafficCounter) Totals() (up, down int64) {
 	return c.up.Load(), c.down.Load()
@@ -140,10 +161,7 @@ func (c *TrafficCounter) AppTotals() []AppBytes {
 // appFor resolves (creating on first use) the per-app counter for this
 // connection's owning process; the unattributed bucket when none is known.
 func (c *TrafficCounter) appFor(metadata adapter.InboundContext) *appBytes {
-	key := unattributedKey
-	if metadata.ProcessInfo != nil && metadata.ProcessInfo.ProcessPath != "" {
-		key = metadata.ProcessInfo.ProcessPath
-	}
+	key := appKey(metadata)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.apps == nil {
@@ -183,21 +201,73 @@ func outcomeOf(matchOutbound adapter.Outbound) string {
 
 // RoutedConnection wraps the inbound-side conn with counters: bytes READ from
 // it flow toward the outbound (upload), bytes WRITTEN to it come back
-// (download). Each byte is counted into BOTH the session total and the owning
-// app's per-outcome bucket (app + route outcome resolved once per connection).
+// (download). Each byte is counted into the session total, the owning app's
+// per-outcome bucket (app + route outcome resolved once per connection) and
+// the connection's own destination counters.
+//
+// sing-box calls the trackers AFTER rule matching but BEFORE the outbound
+// dials (route/route.go → route/conn.go), so a connection whose dial fails
+// still passes through here; the router then closes the returned conn, which
+// folds it into its destination entry as a failed connection.
 func (c *TrafficCounter) RoutedConnection(ctx context.Context, conn net.Conn, metadata adapter.InboundContext, matchedRule adapter.Rule, matchOutbound adapter.Outbound) net.Conn {
-	rb := c.counterFor(metadata, outcomeOf(matchOutbound))
-	return bufio.NewCounterConn(conn,
-		[]N.CountFunc{func(n int64) { c.up.Add(n); rb.up.Add(n) }},
-		[]N.CountFunc{func(n int64) { c.down.Add(n); rb.down.Add(n) }})
+	outcome := outcomeOf(matchOutbound)
+	rb := c.counterFor(metadata, outcome)
+	t := new(trackedConn)
+	if !c.dests.attach(&t.stat, appKey(metadata), metadata, outcome) {
+		return bufio.NewCounterConn(conn,
+			[]N.CountFunc{func(n int64) { c.up.Add(n); rb.up.Add(n) }},
+			[]N.CountFunc{func(n int64) { c.down.Add(n); rb.down.Add(n) }})
+	}
+	cs := &t.stat
+	t.CounterConn = bufio.NewCounterConn(conn,
+		[]N.CountFunc{func(n int64) { c.up.Add(n); rb.up.Add(n); cs.addUp(n) }},
+		[]N.CountFunc{func(n int64) { c.down.Add(n); rb.down.Add(n); cs.addDown(n) }})
+	return t
 }
 
-// RoutedPacketConnection is RoutedConnection for UDP.
+// RoutedPacketConnection is RoutedConnection for UDP. One packet connection is
+// keyed by the destination of its first packet (the routed metadata).
 func (c *TrafficCounter) RoutedPacketConnection(ctx context.Context, conn N.PacketConn, metadata adapter.InboundContext, matchedRule adapter.Rule, matchOutbound adapter.Outbound) N.PacketConn {
-	rb := c.counterFor(metadata, outcomeOf(matchOutbound))
-	return bufio.NewCounterPacketConn(conn,
-		[]N.CountFunc{func(n int64) { c.up.Add(n); rb.up.Add(n) }},
-		[]N.CountFunc{func(n int64) { c.down.Add(n); rb.down.Add(n) }})
+	outcome := outcomeOf(matchOutbound)
+	rb := c.counterFor(metadata, outcome)
+	t := new(trackedPacketConn)
+	if !c.dests.attach(&t.stat, appKey(metadata), metadata, outcome) {
+		return bufio.NewCounterPacketConn(conn,
+			[]N.CountFunc{func(n int64) { c.up.Add(n); rb.up.Add(n) }},
+			[]N.CountFunc{func(n int64) { c.down.Add(n); rb.down.Add(n) }})
+	}
+	cs := &t.stat
+	t.CounterPacketConn = bufio.NewCounterPacketConn(conn,
+		[]N.CountFunc{func(n int64) { c.up.Add(n); rb.up.Add(n); cs.addUp(n) }},
+		[]N.CountFunc{func(n int64) { c.down.Add(n); rb.down.Add(n); cs.addDown(n) }})
+	return t
+}
+
+// trackedConn is the counter conn plus its destination handle; Close ends
+// the connection in its destination entry. Every other method — including the
+// counter unwrapping sing's copy loop relies on (UnwrapReader/UnwrapWriter,
+// Upstream) — is promoted unchanged from the embedded CounterConn.
+type trackedConn struct {
+	*bufio.CounterConn
+	stat connStat
+}
+
+func (t *trackedConn) Close() error {
+	err := t.CounterConn.Close()
+	t.stat.close()
+	return err
+}
+
+// trackedPacketConn is trackedConn for UDP.
+type trackedPacketConn struct {
+	*bufio.CounterPacketConn
+	stat connStat
+}
+
+func (t *trackedPacketConn) Close() error {
+	err := t.CounterPacketConn.Close()
+	t.stat.close()
+	return err
 }
 
 // RoutedFlow is RoutedConnection for a pre-matched TUN flow (sing-box 1.14+):
@@ -205,21 +275,42 @@ func (c *TrafficCounter) RoutedPacketConnection(ctx context.Context, conn N.Pack
 // and the bytes arrive through a FlowTracker instead. Forward = toward the
 // outbound (upload), reverse = back to the app (download); same buckets.
 func (c *TrafficCounter) RoutedFlow(ctx context.Context, metadata adapter.InboundContext, matchedRule adapter.Rule, matchOutbound adapter.Outbound) tun.FlowTracker {
-	return &flowCounter{c: c, rb: c.counterFor(metadata, outcomeOf(matchOutbound))}
+	outcome := outcomeOf(matchOutbound)
+	f := &flowCounter{c: c, rb: c.counterFor(metadata, outcome)}
+	f.tracked = c.dests.attach(&f.stat, appKey(metadata), metadata, outcome)
+	return f
 }
 
-// flowCounter feeds a pre-matched flow's byte counts into the session and
-// per-app totals; the lifecycle hooks carry nothing we track.
+// flowCounter feeds a pre-matched flow's byte counts into the session,
+// per-app and per-destination totals; CloseFlow folds the destination.
 type flowCounter struct {
-	c  *TrafficCounter
-	rb *routeBytes
+	c       *TrafficCounter
+	rb      *routeBytes
+	stat    connStat
+	tracked bool // false = no destination to key; stat unused
 }
 
-func (f *flowCounter) AttachFlow(tun.FlowHandle)     {}
-func (f *flowCounter) CountForward(n int)            { f.c.up.Add(int64(n)); f.rb.up.Add(int64(n)) }
-func (f *flowCounter) CountReverse(n int)            { f.c.down.Add(int64(n)); f.rb.down.Add(int64(n)) }
+// dest is the flow's destination handle, nil when untracked.
+func (f *flowCounter) dest() *connStat {
+	if !f.tracked {
+		return nil
+	}
+	return &f.stat
+}
+
+func (f *flowCounter) AttachFlow(tun.FlowHandle) {}
+func (f *flowCounter) CountForward(n int) {
+	f.c.up.Add(int64(n))
+	f.rb.up.Add(int64(n))
+	f.dest().addUp(int64(n))
+}
+func (f *flowCounter) CountReverse(n int) {
+	f.c.down.Add(int64(n))
+	f.rb.down.Add(int64(n))
+	f.dest().addDown(int64(n))
+}
 func (f *flowCounter) FlowEstablished()              {}
-func (f *flowCounter) CloseFlow(tun.FlowCloseReason) {}
+func (f *flowCounter) CloseFlow(tun.FlowCloseReason) { f.dest().close() }
 
 // probeTimeout bounds one whole probe (warm-up tries + measure). It is the
 // FALLBACK only: probeThroughXray honours a caller's shorter ctx deadline but

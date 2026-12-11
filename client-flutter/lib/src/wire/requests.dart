@@ -105,6 +105,24 @@ final class TrafficAppsRequest extends Request {
   Map<String, Object?> toJson() => {'command': 'traffic_apps'};
 }
 
+/// `traffic_destinations` — poll the session's per-app destination history.
+/// [app] narrows it to one app (its key as `traffic_apps` reports it; `''` is
+/// the unattributed bucket); [since] (unix ms) drops destinations last seen
+/// before it. Both omitted = every app, the whole session.
+final class TrafficDestinationsRequest extends Request {
+  const TrafficDestinationsRequest({this.app, this.since});
+
+  final String? app;
+  final int? since;
+
+  @override
+  Map<String, Object?> toJson() => {
+        'command': 'traffic_destinations',
+        if (app != null) 'app': app,
+        if (since != null) 'since': since,
+      };
+}
+
 /// `doctor` — run the connection doctor (the "Doctor" tab): a battery of
 /// read-only network checks, one row each. Needs no running session.
 final class DoctorRequest extends Request {

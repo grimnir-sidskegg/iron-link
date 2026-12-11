@@ -149,6 +149,12 @@ func (s *Session) TrafficApps() []AppBytes {
 	return s.traffic.AppTotals()
 }
 
+// TrafficDestinations returns the session's per-app destination history (see
+// TrafficCounter.Destinations). It is memory-only and dies with the session.
+func (s *Session) TrafficDestinations(app *string, since int64) []DestinationBytes {
+	return s.traffic.Destinations(app, since)
+}
+
 // Close stops the box (tearing down auto_route / the TUN device) FIRST, then
 // every backend, returning any errors joined. Box-first keeps the ordering the
 // single-xray session had (stop routing traffic before closing the engines it

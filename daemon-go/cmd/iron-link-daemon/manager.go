@@ -174,6 +174,8 @@ func (m *manager) Handle(req api.Request) api.Response {
 		return m.diagnose(req)
 	case api.CmdTrafficApps:
 		return m.trafficApps(req)
+	case api.CmdTrafficDestinations:
+		return m.trafficDestinations(req)
 	case api.CmdDoctor:
 		return m.logDoctorRun("doctor", m.doctor(req))
 	case api.CmdDoctorNodes:
@@ -919,6 +921,56 @@ func (m *manager) trafficApps(req api.Request) api.Response {
 			Up:      uint64(a.Up),
 			Down:    uint64(a.Down),
 			ByRoute: byRoute,
+		})
+	}
+	return resp
+}
+
+// trafficDestinations reports the running session's per-app destination
+// history (the Traffic screen's per-app detail). Like trafficApps it is
+// session-scoped (a new session starts empty) and no session = an empty
+// list. The history never leaves memory except through this reply: nothing
+// here logs it, and no report or log download reads it.
+func (m *manager) trafficDestinations(req api.Request) api.Response {
+	var since int64
+	if req.Since != nil {
+		since = *req.Since
+	}
+	m.mu.Lock()
+	sess := m.sess
+	var snap []engine.DestinationBytes
+	if sess != nil {
+		snap = sess.TrafficDestinations(req.App, since)
+	}
+	m.mu.Unlock()
+	resp := api.Response{Status: api.StatusDestinations}
+	for _, d := range snap {
+		kind := api.DestinationKindIP
+		if d.Domain {
+			kind = api.DestinationKindDomain
+		}
+		var byRoute map[string]api.RouteBytes
+		if len(d.ByRoute) > 0 {
+			byRoute = make(map[string]api.RouteBytes, len(d.ByRoute))
+			for outcome, rb := range d.ByRoute {
+				byRoute[outcome] = api.RouteBytes{Up: uint64(rb.Up), Down: uint64(rb.Down)}
+			}
+		}
+		resp.Destinations = append(resp.Destinations, api.DestinationTraffic{
+			App:         d.App,
+			Host:        d.Host,
+			Kind:        kind,
+			IP:          d.IP,
+			Ports:       d.Ports,
+			Up:          uint64(d.Up),
+			Down:        uint64(d.Down),
+			ByRoute:     byRoute,
+			Route:       d.Route,
+			Connections: uint64(d.Connections),
+			Active:      uint32(d.Active),
+			Failed:      uint64(d.Failed),
+			FirstSeen:   d.FirstSeen,
+			LastSeen:    d.LastSeen,
 		})
 	}
 	return resp

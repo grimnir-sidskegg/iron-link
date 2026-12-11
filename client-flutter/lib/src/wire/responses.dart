@@ -29,6 +29,7 @@ sealed class Response {
         'routing_schema' => RoutingSchemaResponse.fromJson(json),
         'diagnosis' => DiagnosisResponse.fromJson(json),
         'app_traffic' => AppTrafficResponse.fromJson(json),
+        'destinations' => DestinationsResponse.fromJson(json),
         'doctor_report' => DoctorReportResponse.fromJson(json),
         'settings' => SettingsResponse.fromJson(json),
         'update_status' => UpdateStatusResponse.fromJson(json),
@@ -303,6 +304,20 @@ final class AppTrafficResponse extends Response {
             .toList(growable: false);
 
   final List<AppTraffic> apps;
+}
+
+/// `destinations` — the session's per-app destination history (the
+/// `traffic_destinations` reply), most recently seen first; empty when no
+/// session runs.
+final class DestinationsResponse extends Response {
+  const DestinationsResponse({this.destinations = const []});
+
+  DestinationsResponse.fromJson(Map<String, Object?> json)
+      : destinations = _objList(json['destinations'])
+            .map(DestinationTraffic.fromJson)
+            .toList(growable: false);
+
+  final List<DestinationTraffic> destinations;
 }
 
 /// `doctor_report` — the ordered connection-doctor checks (the `doctor`

@@ -121,6 +121,76 @@ class AppTraffic {
   final Map<String, RouteBytes> byRoute;
 }
 
+/// One (app, destination) pair of the session's destination history (a
+/// `destinations` reply row).
+///
+/// [host] is the destination key — the sniffed or requested domain when known,
+/// else the destination IP — and [kind] says which (`domain` / `ip`). [ip] is
+/// the last IP seen for a domain entry (empty when unknown); [ports] are the
+/// distinct destination ports seen. [up]/[down] are cumulative bytes split per
+/// route outcome in [byRoute]; [route] is the outcome of the most recent
+/// connection. [connections] counts every connection opened, [active] the ones
+/// still open, [failed] the closed ones that never received a byte back.
+/// [firstSeen]/[lastSeen] are unix milliseconds.
+class DestinationTraffic {
+  const DestinationTraffic({
+    this.app = '',
+    required this.host,
+    this.kind = 'ip',
+    this.ip = '',
+    this.ports = const [],
+    this.up = 0,
+    this.down = 0,
+    this.byRoute = const {},
+    this.route = '',
+    this.connections = 0,
+    this.active = 0,
+    this.failed = 0,
+    this.firstSeen = 0,
+    this.lastSeen = 0,
+  });
+
+  DestinationTraffic.fromJson(Map<String, Object?> json)
+      : app = _str(json['app']),
+        host = _str(json['host']),
+        kind = _str(json['kind'], 'ip'),
+        ip = _str(json['ip']),
+        ports = json['ports'] is List
+            ? [
+                for (final p in json['ports'] as List)
+                  if (p is num) p.toInt()
+              ]
+            : const [],
+        up = _int(json['up']),
+        down = _int(json['down']),
+        byRoute = _routeBytes(json['by_route']),
+        route = _str(json['route']),
+        connections = _int(json['connections']),
+        active = _int(json['active']),
+        failed = _int(json['failed']),
+        firstSeen = _int(json['first_seen']),
+        lastSeen = _int(json['last_seen']);
+
+  final String app;
+  final String host;
+  final String kind;
+  final String ip;
+  final List<int> ports;
+  final int up;
+  final int down;
+  final Map<String, RouteBytes> byRoute;
+  final String route;
+  final int connections;
+  final int active;
+  final int failed;
+  final int firstSeen;
+  final int lastSeen;
+
+  bool get isDomain => kind == 'domain';
+  bool get isActive => active > 0;
+  int get total => up + down;
+}
+
 /// Decodes the `by_route` map (outcome → up/down); empty for a missing or
 /// malformed field.
 Map<String, RouteBytes> _routeBytes(Object? v) {

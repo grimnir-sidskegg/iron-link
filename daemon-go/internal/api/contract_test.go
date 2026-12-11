@@ -152,6 +152,8 @@ var sharedRequests = map[string]Request{
 	"routing_schema":            {Command: CmdRoutingSchema},
 	"diagnose":                  {Command: CmdDiagnose, Node: ptr("tokyo")},
 	"traffic_apps":              {Command: CmdTrafficApps},
+	"traffic_destinations":      {Command: CmdTrafficDestinations, App: ptr("/usr/bin/firefox"), Since: ptr(int64(1796983200000))},
+	"traffic_destinations_all":  {Command: CmdTrafficDestinations},
 	"doctor":                    {Command: CmdDoctor},
 	"doctor_nodes":              {Command: CmdDoctorNodes},
 	"network_report":            {Command: CmdNetworkReport},
@@ -363,6 +365,32 @@ var sharedResponses = map[string]Response{
 			"proxy": {Up: 16384, Down: 131072},
 		}},
 	}},
+	"destinations": {Status: StatusDestinations, Destinations: []DestinationTraffic{
+		{
+			App: "/usr/bin/firefox", Host: "www.example.com", Kind: DestinationKindDomain, IP: "203.0.113.10",
+			Ports: []uint16{443}, Up: 49152, Down: 1048576,
+			ByRoute: map[string]RouteBytes{
+				"direct": {Up: 4096, Down: 65536},
+				"proxy":  {Up: 45056, Down: 983040},
+			},
+			Route: "proxy", Connections: 7, Active: 2, Failed: 1,
+			FirstSeen: 1796983200000, LastSeen: 1796983500000,
+		},
+		{
+			App: "/usr/bin/firefox", Host: "198.51.100.7", Kind: DestinationKindIP,
+			Ports: []uint16{443, 8443}, Up: 1200, Down: 0,
+			ByRoute: map[string]RouteBytes{"blocked": {Up: 1200, Down: 0}},
+			Route:   "blocked", Connections: 3, Active: 0, Failed: 3,
+			FirstSeen: 1796983260000, LastSeen: 1796983380000,
+		},
+		{
+			App: "", Host: "example.org", Kind: DestinationKindDomain,
+			Up: 512, Down: 2048,
+			ByRoute: map[string]RouteBytes{"direct": {Up: 512, Down: 2048}},
+			Route:   "direct", Connections: 1, FirstSeen: 1796983210000, LastSeen: 1796983215000,
+		},
+	}},
+	"destinations_empty": {Status: StatusDestinations},
 	"doctor_report": {Status: StatusDoctorReport, Checks: []DoctorCheck{
 		{
 			ID:      "internet",

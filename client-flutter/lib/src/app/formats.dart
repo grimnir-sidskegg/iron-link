@@ -58,6 +58,21 @@ String formatRelativeTime(String? rfc3339, {DateTime? now}) {
   return '${age.inDays} d ago';
 }
 
+/// How long ago a unix-millisecond instant was, with second granularity in
+/// the first minute (the Traffic screen's "what is happening now"): `just now`
+/// (under 5 s, or ahead of [now] through clock skew) / `42 s ago` /
+/// `5 min ago` / `3 h ago` / `2 d ago`; `never` for 0.
+String formatAgoMillis(int unixMs, {DateTime? now}) {
+  if (unixMs <= 0) return 'never';
+  final ageMs = (now ?? DateTime.now()).millisecondsSinceEpoch - unixMs;
+  final age = Duration(milliseconds: ageMs < 0 ? 0 : ageMs);
+  if (age.inSeconds < 5) return 'just now';
+  if (age.inMinutes < 1) return '${age.inSeconds} s ago';
+  if (age.inHours < 1) return '${age.inMinutes} min ago';
+  if (age.inDays < 1) return '${age.inHours} h ago';
+  return '${age.inDays} d ago';
+}
+
 /// A refresh interval in seconds as a short label: whole days above one day
 /// (`7 d`), whole hours as `8 h` (a day is `24 h`, matching the preset it
 /// is offered as), mixed as `2 h 30 min`, and anything under an hour in

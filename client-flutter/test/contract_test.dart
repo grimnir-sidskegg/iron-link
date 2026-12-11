@@ -52,6 +52,10 @@ final requestCases = <String, Request>{
   'requests/delete_profile.json': const DeleteProfileRequest('old'),
   'requests/diagnose.json': const DiagnoseRequest('tokyo'),
   'requests/traffic_apps.json': const TrafficAppsRequest(),
+  'requests/traffic_destinations.json': const TrafficDestinationsRequest(
+      app: '/usr/bin/firefox', since: 1796983200000),
+  'requests/traffic_destinations_all.json':
+      const TrafficDestinationsRequest(),
   'requests/doctor.json': const DoctorRequest(),
   'requests/doctor_nodes.json': const DoctorNodesRequest(),
   'requests/network_report.json': const NetworkReportRequest(),
@@ -219,6 +223,44 @@ final responseCases = <String, void Function(Response)>{
     // telegram is proxy-only.
     expect(apps[1].byRoute.keys.toSet(), {'proxy'});
     expect(apps[1].byRoute['proxy']!.up, 16384);
+  },
+  'responses/destinations.json': (r) {
+    final ds = (r as DestinationsResponse).destinations;
+    expect(ds, hasLength(3));
+    final web = ds[0];
+    expect(web.app, '/usr/bin/firefox');
+    expect(web.host, 'www.example.com');
+    expect(web.isDomain, isTrue);
+    expect(web.ip, '203.0.113.10');
+    expect(web.ports, [443]);
+    expect(web.up, 49152);
+    expect(web.down, 1048576);
+    expect(web.byRoute.keys.toSet(), {'proxy', 'direct'});
+    expect(web.byRoute['proxy']!.down, 983040);
+    expect(web.route, 'proxy');
+    expect(web.connections, 7);
+    expect(web.active, 2);
+    expect(web.isActive, isTrue);
+    expect(web.failed, 1);
+    expect(web.firstSeen, 1796983200000);
+    expect(web.lastSeen, 1796983500000);
+    final blocked = ds[1];
+    expect(blocked.host, '198.51.100.7');
+    expect(blocked.isDomain, isFalse);
+    expect(blocked.ip, '');
+    expect(blocked.ports, [443, 8443]);
+    expect(blocked.route, 'blocked');
+    expect(blocked.failed, 3);
+    expect(blocked.isActive, isFalse);
+    // The unattributed bucket: empty app, no ports / ip in the frame.
+    final un = ds[2];
+    expect(un.app, '');
+    expect(un.host, 'example.org');
+    expect(un.ports, isEmpty);
+    expect(un.route, 'direct');
+  },
+  'responses/destinations_empty.json': (r) {
+    expect((r as DestinationsResponse).destinations, isEmpty);
   },
   'responses/doctor_report.json': (r) {
     final checks = (r as DoctorReportResponse).checks;

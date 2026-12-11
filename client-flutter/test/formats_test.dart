@@ -60,4 +60,25 @@ void main() {
       expect(formatInterval(45), '45 s');
     });
   });
+
+  group('formatAgoMillis', () {
+    final now = DateTime.utc(2026, 12, 11, 10, 0, 0);
+    final ms = now.millisecondsSinceEpoch;
+
+    test('second granularity in the first minute', () {
+      expect(formatAgoMillis(ms - 2000, now: now), 'just now');
+      expect(formatAgoMillis(ms - 42000, now: now), '42 s ago');
+    });
+
+    test('minutes, hours, days', () {
+      expect(formatAgoMillis(ms - 5 * 60000, now: now), '5 min ago');
+      expect(formatAgoMillis(ms - 2 * 3600000, now: now), '2 h ago');
+      expect(formatAgoMillis(ms - 3 * 86400000, now: now), '3 d ago');
+    });
+
+    test('future stamps and zero', () {
+      expect(formatAgoMillis(ms + 60000, now: now), 'just now');
+      expect(formatAgoMillis(0, now: now), 'never');
+    });
+  });
 }

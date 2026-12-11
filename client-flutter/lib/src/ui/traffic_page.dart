@@ -12,12 +12,14 @@ import '../platform/app_icons.dart';
 import '../wire/wire.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_typography.dart';
+import 'traffic_destinations.dart';
 import 'widgets/iron_widgets.dart';
 
 /// The "Traffic" tab: the running session's throughput (a live up/down readout
 /// + a short sparkline of the last ~30s) over a per-application breakdown of the
-/// routed bytes (current rate + cumulative total). Polled while this tab is
-/// visible; switching away disposes it, so the poll stops.
+/// routed bytes (current rate + cumulative total). Tapping an app expands it in
+/// place to the domains / IPs it talked to ([AppDestinations]). Polled while
+/// this tab is visible; switching away disposes it, so the poll stops.
 class TrafficPage extends StatelessWidget {
   const TrafficPage({super.key, required this.client, required this.session});
 
@@ -108,6 +110,10 @@ class _ByAppState extends State<_ByApp> {
   /// Current list order. Default [_Sort.name] keeps rows stable across polls.
   _Sort _sort = _Sort.name;
 
+  /// The app whose destinations are expanded (one at a time); null = none.
+  /// Its [AppDestinations] polls only while mounted, i.e. while expanded.
+  String? _expanded;
+
   @override
   void initState() {
     super.initState();
@@ -145,6 +151,7 @@ class _ByAppState extends State<_ByApp> {
       _last = const {};
       _lastAt = null;
       _views = const [];
+      _expanded = null;
     });
   }
 
@@ -499,9 +506,8 @@ class _ByAppState extends State<_ByApp> {
     final name = _appBasename(v.path);
     final letter = name.isEmpty ? '?' : name[0].toUpperCase();
     _ensureIcon(v.path); // resolve the real icon once, off the build
-    return IronCard(
-      padding: const EdgeInsets.all(14),
-      child: Row(
+    final expanded = _expanded == v.path;
+    final header = Row(
         children: [
           _appAvatar(t, letter, _iconFiles[v.path]),
           const SizedBox(width: 14),
@@ -539,6 +545,37 @@ class _ByAppState extends State<_ByApp> {
                   style: context.monoBodySmall?.copyWith(color: t.dim)),
             ],
           ),
+          const SizedBox(width: 6),
+          Icon(expanded ? Icons.expand_less : Icons.expand_more,
+              size: 20, color: t.faint),
+        ],
+      );
+    return IronCard(
+      key: ValueKey('app-${v.path}'),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Tooltip(
+            message: expanded ? 'Hide destinations' : 'Show destinations',
+            waitDuration: const Duration(milliseconds: 600),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () =>
+                  setState(() => _expanded = expanded ? null : v.path),
+              child: header,
+            ),
+          ),
+          if (expanded) ...[
+            const SizedBox(height: 12),
+            const IronDivider(),
+            const SizedBox(height: 12),
+            AppDestinations(
+              key: ValueKey('destinations-${v.path}'),
+              client: widget.client,
+              app: v.path,
+            ),
+          ],
         ],
       ),
     );
@@ -559,23 +596,13 @@ class _ByAppState extends State<_ByApp> {
   }
 
   Widget _routeChip(String outcome, RouteBytes rb) {
-    final color = _routeColor(outcome, context.appColors);
+    final color = routeOutcomeColor(outcome, context.appColors);
     final label = _routeLabels[outcome] ?? outcome;
     return IronTag(
       '$label ↑ ${formatBytes(rb.up)} · ↓ ${formatBytes(rb.down)}',
       color: color,
     );
   }
-
-  /// The semantic colour for one route outcome: proxy = the desired path,
-  /// direct = neutral, blocked = error, dpi = the DPI-circumvented path.
-  Color _routeColor(String outcome, AppColors c) => switch (outcome) {
-        'proxy' => c.routeProxy,
-        'direct' => c.routeDirect,
-        'blocked' => c.routeBlocked,
-        'dpi' => c.routeDpi,
-        _ => c.routeDirect,
-      };
 }
 
 /// The basename of a unix/Windows executable path — the last segment after a
