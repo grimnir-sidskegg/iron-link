@@ -33,6 +33,11 @@ for goos in linux windows darwin; do
   (cd daemon-go && CGO_ENABLED=0 GOOS="${goos}" go build -tags "$TAGS" ./...)
 done
 
+# Part 1 of THIRD_PARTY_LICENSES must list exactly the modules the release
+# builds link (a dependency bump changes the set).
+echo "== THIRD_PARTY_LICENSES (Go modules, check only)"
+python3 scripts/gen-go-licenses.py --check
+
 # The client's formatting. The SDK constraint is >= 3.7, so `dart format`
 # uses the tall style; a tree that drifts from it turns every later format
 # run into a whole-project diff. Skipped when no Dart SDK is installed.
