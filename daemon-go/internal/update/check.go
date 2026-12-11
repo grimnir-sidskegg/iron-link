@@ -68,7 +68,8 @@ type Config struct {
 	CurrentVersion string
 	// ManifestURLs are update.json locations tried in order; the detached
 	// signature must sit beside each one at "<url>.minisig". The first
-	// mirror that serves both wins.
+	// mirror whose pair passes verification and every policy gate with a
+	// definitive answer wins (see Check).
 	ManifestURLs []string
 	// Transport reaches the URLs. Required — a nil transport would
 	// silently fall back to a direct dial the caller did not choose.
@@ -94,6 +95,10 @@ type Result struct {
 	NotesURL      string
 	Artifact      *Artifact // nil = notify-only
 	VerifiedKey   string    // verifying compiled-in key (KeyCurrent/KeyRecovery); empty only on the unsupported-schema soft result
+
+	// conclusive marks a fresh stable-channel answer, which ends the
+	// mirror walk (see Check).
+	conclusive bool
 }
 
 // Check fetches, verifies and evaluates the update manifest. Fail-soft
@@ -101,6 +106,25 @@ type Result struct {
 // caller logs quietly and keeps its previous cache — a blocked endpoint is
 // a normal condition for this daemon. A non-nil Result always means the
 // manifest verified against a compiled-in key.
+//
+// Mirrors are tried in order, and a mirror is passed over not only when its
+// pair cannot be fetched but also when the pair fails verification or a
+// policy gate (bad or revoked signature, rollback, …): one broken or stale
+// mirror must not pin the check while another serves the current manifest.
+// Every gate runs unchanged on every mirror's pair. The first mirror whose
+// manifest is a definitive answer — a fresh stable-channel manifest — wins,
+// and the later mirrors are not fetched. A verified but inconclusive answer
+// (expired, foreign channel, newer schema) is held back while the remaining
+// mirrors get their turn, and is returned only if none of them does better.
+// Mirrors are not compared by seq: that would mean fetching every mirror on
+// every check, the first mirror is the publishing origin anyway, and the
+// persisted floor already keeps any accepted answer from going backwards.
+// Side effects of a verified pair (floor advance, key revocation) happen as
+// soon as that pair passes, before the next mirror is tried, so a later
+// mirror is judged against the state the earlier one left. When no mirror
+// yields a result the error joins every mirror's failure, in mirror order.
+// A local state-store error ends the check at once: another mirror cannot
+// fix it.
 func Check(ctx context.Context, cfg Config) (*Result, error) {
 	if len(cfg.ManifestURLs) == 0 {
 		return nil, errors.New("update: no manifest URLs configured")
@@ -111,23 +135,69 @@ func Check(ctx context.Context, cfg Config) (*Result, error) {
 	if cfg.SeqStore == nil {
 		return nil, errors.New("update: no seq store configured")
 	}
-	now := cfg.Now
-	if now == nil {
-		now = time.Now
-	}
-	ctx, cancel := context.WithTimeout(ctx, checkTotalTimeout)
-	defer cancel()
-
-	manifestJSON, sig, err := fetchManifest(ctx, cfg)
-	if err != nil {
-		return nil, err
+	if cfg.Now == nil {
+		cfg.Now = time.Now
 	}
 	keys := cfg.keys
 	if keys == nil {
+		var err error
 		if keys, err = trustedKeys(); err != nil {
 			return nil, err
 		}
 	}
+	ctx, cancel := context.WithTimeout(ctx, checkTotalTimeout)
+	defer cancel()
+
+	client := &http.Client{Transport: cfg.Transport}
+	var (
+		errs     []error
+		fallback *Result // first verified but inconclusive answer
+	)
+	for _, url := range cfg.ManifestURLs {
+		manifestJSON, sig, err := fetchPair(ctx, client, url)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		res, err := evaluate(cfg, keys, manifestJSON, sig)
+		if err != nil {
+			var se *storeError
+			if errors.As(err, &se) {
+				return nil, err
+			}
+			errs = append(errs, fmt.Errorf("update: %s: %w", url, err))
+			continue
+		}
+		if res.conclusive {
+			return res, nil
+		}
+		if fallback == nil {
+			fallback = res
+		}
+	}
+	if fallback != nil {
+		return fallback, nil
+	}
+	return nil, fmt.Errorf("update: all manifest mirrors failed: %w", errors.Join(errs...))
+}
+
+// storeError marks a failure of the local trust-state store, which ends a
+// Check instead of moving on to the next mirror.
+type storeError struct{ err error }
+
+func (e *storeError) Error() string { return e.err.Error() }
+func (e *storeError) Unwrap() error { return e.err }
+
+func storeErr(format string, err error) error {
+	return &storeError{fmt.Errorf(format, err)}
+}
+
+// evaluate verifies one mirror's pair and runs the policy chain over it.
+// The Result is marked conclusive when it is a fresh stable-channel answer;
+// an error means the pair was refused (or the state store failed, see
+// storeError).
+func evaluate(cfg Config, keys []trustedKey, manifestJSON, sig []byte) (*Result, error) {
+	now := cfg.Now
 	v, err := verifyManifest(keys, manifestJSON, sig)
 	if err != nil {
 		if errors.Is(err, errUnsupportedSchema) {
@@ -142,7 +212,7 @@ func Check(ctx context.Context, cfg Config) (*Result, error) {
 	}
 	revoked, err := cfg.SeqStore.RevokedKeyIDs()
 	if err != nil {
-		return nil, fmt.Errorf("update: load revoked keys: %w", err)
+		return nil, storeErr("update: load revoked keys: %w", err)
 	}
 	if slices.Contains(revoked, v.KeyID) {
 		return nil, fmt.Errorf("%w: %s key %X", ErrRevokedKey, v.KeyName, v.KeyID)
@@ -157,7 +227,7 @@ func Check(ctx context.Context, cfg Config) (*Result, error) {
 	}
 	last, err := cfg.SeqStore.LastSeenSeq()
 	if err != nil {
-		return nil, fmt.Errorf("update: load last seen seq: %w", err)
+		return nil, storeErr("update: load last seen seq: %w", err)
 	}
 	if m.Seq < last {
 		return nil, fmt.Errorf("%w: manifest seq %d < last seen %d", ErrRollback, m.Seq, last)
@@ -183,7 +253,7 @@ func Check(ctx context.Context, cfg Config) (*Result, error) {
 				continue
 			}
 			if err := cfg.SeqStore.RevokeKeyID(id); err != nil {
-				return nil, fmt.Errorf("update: persist key revocation: %w", err)
+				return nil, storeErr("update: persist key revocation: %w", err)
 			}
 		}
 	}
@@ -191,7 +261,7 @@ func Check(ctx context.Context, cfg Config) (*Result, error) {
 	// signature or a rollback must never move it.
 	if m.Seq > last {
 		if err := cfg.SeqStore.SetLastSeenSeq(m.Seq); err != nil {
-			return nil, fmt.Errorf("update: persist last seen seq: %w", err)
+			return nil, storeErr("update: persist last seen seq: %w", err)
 		}
 	}
 	res.LatestVersion = m.Version
@@ -202,6 +272,7 @@ func Check(ctx context.Context, cfg Config) (*Result, error) {
 		res.Stale = true
 		return res, nil
 	}
+	res.conclusive = true
 	current := normalizeCurrentVersion(cfg.CurrentVersion)
 	if current == "" {
 		return res, nil // unstamped/dev build: checked and cached, never prompted
@@ -253,25 +324,18 @@ func selectArtifact(m *Manifest, goos, goarch string) *Artifact {
 	return nil
 }
 
-// fetchManifest tries each manifest URL in order and returns the first
-// mirror that serves both the manifest and its detached signature.
-func fetchManifest(ctx context.Context, cfg Config) (manifestJSON, sig []byte, err error) {
-	client := &http.Client{Transport: cfg.Transport}
-	var errs []error
-	for _, url := range cfg.ManifestURLs {
-		m, err := fetchOne(ctx, client, url, maxManifestSize)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		s, err := fetchOne(ctx, client, url+".minisig", maxSignatureSize)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		return m, s, nil
+// fetchPair fetches one mirror's manifest and the detached signature
+// beside it; both halves always come from the same mirror.
+func fetchPair(ctx context.Context, client *http.Client, url string) (manifestJSON, sig []byte, err error) {
+	m, err := fetchOne(ctx, client, url, maxManifestSize)
+	if err != nil {
+		return nil, nil, err
 	}
-	return nil, nil, fmt.Errorf("update: all manifest mirrors failed: %w", errors.Join(errs...))
+	s, err := fetchOne(ctx, client, url+".minisig", maxSignatureSize)
+	if err != nil {
+		return nil, nil, err
+	}
+	return m, s, nil
 }
 
 func fetchOne(ctx context.Context, client *http.Client, url string, maxSize int64) ([]byte, error) {

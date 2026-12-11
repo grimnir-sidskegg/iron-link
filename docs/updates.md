@@ -36,6 +36,19 @@ checks and downloads. The request carries no identifiers — no version, no
 machine id, no query string — under a static browser User-Agent, on a ~24 h
 cadence with ±10% jitter.
 
+The manifest is published on more than one mirror (the `main` branch first,
+the latest release's assets second), tried in order. A mirror is skipped
+when its pair cannot be fetched and also when the pair is refused — bad or
+revoked signature, a `seq` rollback — so one broken or stale mirror cannot
+block the check while another serves the current manifest. Every check runs
+on every mirror's pair; nothing is relaxed. The first mirror with a fresh
+stable-channel manifest wins and later mirrors are not contacted (mirrors
+are not compared by `seq`). An expired or foreign-channel manifest is kept
+aside and used only if no later mirror does better. A verified pair's
+effects (the new `seq` floor, a key revocation) apply before the next
+mirror is tried. When every mirror fails, the logged error lists each
+mirror's failure in order.
+
 ## Integrity
 
 Integrity does not depend on the hosting origin. The manifest is

@@ -514,6 +514,258 @@ func TestCheckAllMirrorsFail(t *testing.T) {
 	}
 }
 
+// countingServer serves a pair like serveManifest and counts the requests
+// it receives.
+func countingServer(t *testing.T, manifest, sig []byte) (*httptest.Server, *int) {
+	t.Helper()
+	var hits int
+	mux := http.NewServeMux()
+	mux.HandleFunc("/update.json", func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write(manifest)
+	})
+	mux.HandleFunc("/update.json.minisig", func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write(sig)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv, &hits
+}
+
+// signedPair signs a check manifest with the given seq after mutate.
+func signedPair(t *testing.T, key minisign.PrivateKey, seq int, mutate func(doc map[string]any)) (manifest, sig []byte) {
+	t.Helper()
+	doc := checkManifestDoc()
+	doc["seq"] = seq
+	if mutate != nil {
+		mutate(doc)
+	}
+	return signDoc(t, key, doc)
+}
+
+func mirrorConfig(store *memSeqStore, keys []trustedKey, srvs ...*httptest.Server) Config {
+	cfg := checkConfig(srvs[0], store, keys, "v1.0.0")
+	cfg.ManifestURLs = nil
+	for _, s := range srvs {
+		cfg.ManifestURLs = append(cfg.ManifestURLs, s.URL+"/update.json")
+	}
+	return cfg
+}
+
+// TestCheckMirrorFallthroughOnRefusedPair: a mirror whose pair fetches fine
+// but is refused by verification or a policy gate no longer pins the check —
+// the next mirror's valid pair wins, and the refused pair changes no state.
+func TestCheckMirrorFallthroughOnRefusedPair(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		store func(currentID uint64) *memSeqStore
+		bad   func(t *testing.T, current, recovery minisign.PrivateKey) (manifest, sig []byte)
+		good  func(t *testing.T, current, recovery minisign.PrivateKey) (manifest, sig []byte)
+	}{
+		{
+			name:  "bad signature",
+			store: func(uint64) *memSeqStore { return &memSeqStore{} },
+			bad: func(t *testing.T, current, _ minisign.PrivateKey) ([]byte, []byte) {
+				m, s := signedPair(t, current, 8, nil)
+				m = bytes.Clone(m)
+				m[len(m)/2] ^= 0x01
+				return m, s
+			},
+			good: func(t *testing.T, current, _ minisign.PrivateKey) ([]byte, []byte) {
+				return signedPair(t, current, 8, nil)
+			},
+		},
+		{
+			name:  "rollback seq",
+			store: func(uint64) *memSeqStore { return &memSeqStore{seq: 7} },
+			bad: func(t *testing.T, current, _ minisign.PrivateKey) ([]byte, []byte) {
+				return signedPair(t, current, 5, func(doc map[string]any) { doc["version"] = "v9.9.9" })
+			},
+			good: func(t *testing.T, current, _ minisign.PrivateKey) ([]byte, []byte) {
+				return signedPair(t, current, 8, nil)
+			},
+		},
+		{
+			name:  "revoked key",
+			store: func(currentID uint64) *memSeqStore { return &memSeqStore{seq: 7, revoked: []uint64{currentID}} },
+			bad: func(t *testing.T, current, _ minisign.PrivateKey) ([]byte, []byte) {
+				return signedPair(t, current, 9, nil)
+			},
+			good: func(t *testing.T, _, recovery minisign.PrivateKey) ([]byte, []byte) {
+				return signedPair(t, recovery, 8, nil)
+			},
+		},
+		{
+			name:  "unknown key",
+			store: func(uint64) *memSeqStore { return &memSeqStore{} },
+			bad: func(t *testing.T, _, _ minisign.PrivateKey) ([]byte, []byte) {
+				foreign, _, _ := genTestKeys(t)
+				return signedPair(t, foreign, 9, nil)
+			},
+			good: func(t *testing.T, current, _ minisign.PrivateKey) ([]byte, []byte) {
+				return signedPair(t, current, 8, nil)
+			},
+		},
+		{
+			// Inconclusive answers are held back while later mirrors run.
+			name:  "expired manifest",
+			store: func(uint64) *memSeqStore { return &memSeqStore{} },
+			bad: func(t *testing.T, current, _ minisign.PrivateKey) ([]byte, []byte) {
+				return signedPair(t, current, 7, func(doc map[string]any) { doc["expires_at"] = "2026-01-01T00:00:00Z" })
+			},
+			good: func(t *testing.T, current, _ minisign.PrivateKey) ([]byte, []byte) {
+				return signedPair(t, current, 8, nil)
+			},
+		},
+		{
+			name:  "foreign channel",
+			store: func(uint64) *memSeqStore { return &memSeqStore{} },
+			bad: func(t *testing.T, current, _ minisign.PrivateKey) ([]byte, []byte) {
+				return signedPair(t, current, 9, func(doc map[string]any) { doc["channel"] = "beta" })
+			},
+			good: func(t *testing.T, current, _ minisign.PrivateKey) ([]byte, []byte) {
+				return signedPair(t, current, 8, nil)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			current, recovery, keys := genTestKeys(t)
+			store := tc.store(keys[0].pub.ID())
+			bm, bs := tc.bad(t, current, recovery)
+			gm, gs := tc.good(t, current, recovery)
+			res, err := Check(context.Background(), mirrorConfig(store, keys, serveManifest(t, bm, bs), serveManifest(t, gm, gs)))
+			if err != nil {
+				t.Fatalf("Check: %v", err)
+			}
+			if !res.Available || res.Stale || res.LatestVersion != "v1.2.3" {
+				t.Fatalf("the second mirror must win, got %+v", res)
+			}
+			if store.seq != 8 {
+				t.Fatalf("floor = %d, want the second mirror's 8 (sets %v)", store.seq, store.sets)
+			}
+		})
+	}
+}
+
+// TestCheckFirstValidMirrorWins: a mirror with a valid fresh pair ends the
+// walk; the next mirror is never contacted, even when it would carry a
+// higher seq (first-valid, not highest-seq, semantics).
+func TestCheckFirstValidMirrorWins(t *testing.T) {
+	current, _, keys := genTestKeys(t)
+	m1, s1 := signedPair(t, current, 7, nil)
+	m2, s2 := signedPair(t, current, 9, func(doc map[string]any) { doc["version"] = "v2.0.0" })
+	first, _ := countingServer(t, m1, s1)
+	second, hits := countingServer(t, m2, s2)
+	store := &memSeqStore{}
+	res, err := Check(context.Background(), mirrorConfig(store, keys, first, second))
+	if err != nil || res.LatestVersion != "v1.2.3" {
+		t.Fatalf("first mirror must win: %+v, %v", res, err)
+	}
+	if *hits != 0 {
+		t.Fatalf("second mirror got %d requests, want none", *hits)
+	}
+	if store.seq != 7 {
+		t.Fatalf("floor = %d, want 7", store.seq)
+	}
+}
+
+// TestCheckAllMirrorsRefused: when every mirror's pair is refused the error
+// carries every mirror's failure (errors.Is still finds each sentinel) and
+// no state moves.
+func TestCheckAllMirrorsRefused(t *testing.T) {
+	current, _, keys := genTestKeys(t)
+	tm, ts := signedPair(t, current, 8, nil)
+	tm = bytes.Clone(tm)
+	tm[len(tm)/2] ^= 0x01
+	rm, rs := signedPair(t, current, 5, nil)
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	t.Cleanup(down.Close)
+	store := &memSeqStore{seq: 7}
+	_, err := Check(context.Background(), mirrorConfig(store, keys, serveManifest(t, tm, ts), serveManifest(t, rm, rs), down))
+	if err == nil {
+		t.Fatal("want an error when every mirror is refused")
+	}
+	if !errors.Is(err, ErrRollback) {
+		t.Fatalf("errors.Is(err, ErrRollback) = false: %v", err)
+	}
+	for _, want := range []string{"all manifest mirrors failed", "signature verification failed", "500"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q lacks %q", err, want)
+		}
+	}
+	if len(store.sets) != 0 || len(store.revoked) != 0 {
+		t.Fatalf("refused pairs must change nothing: sets=%v revoked=%X", store.sets, store.revoked)
+	}
+}
+
+// TestCheckInconclusiveFallback: with no better mirror, a verified but
+// inconclusive answer (here: expired) is still the result — the check is
+// fail-soft, not failed, as before mirror fallthrough.
+func TestCheckInconclusiveFallback(t *testing.T) {
+	current, _, keys := genTestKeys(t)
+	em, es := signedPair(t, current, 7, func(doc map[string]any) { doc["expires_at"] = "2026-01-01T00:00:00Z" })
+	bm, bs := signedPair(t, current, 8, nil)
+	bm = bytes.Clone(bm)
+	bm[len(bm)/2] ^= 0x01
+	store := &memSeqStore{}
+	res, err := Check(context.Background(), mirrorConfig(store, keys, serveManifest(t, em, es), serveManifest(t, bm, bs)))
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if !res.Stale || res.Available || res.LatestVersion != "v1.2.3" {
+		t.Fatalf("want the first mirror's stale result, got %+v", res)
+	}
+}
+
+// TestCheckRevocationAcrossMirrors: a recovery-signed manifest accepted from
+// one mirror retires the listed key at once, so the next mirror's manifest
+// signed by that key is refused within the same check — fallthrough cannot
+// be used to slip a revoked key past the revocation.
+func TestCheckRevocationAcrossMirrors(t *testing.T) {
+	current, recovery, keys := genTestKeys(t)
+	currentID := keys[0].pub.ID()
+	// Expired, so the walk goes on to the second mirror.
+	rm, rs := signedPair(t, recovery, 8, func(doc map[string]any) {
+		doc["expires_at"] = "2026-01-01T00:00:00Z"
+		doc["revoke_key_ids"] = []string{keyIDHex(currentID)}
+	})
+	cm, cs := signedPair(t, current, 9, func(doc map[string]any) { doc["version"] = "v9.9.9" })
+	store := &memSeqStore{seq: 7}
+	res, err := Check(context.Background(), mirrorConfig(store, keys, serveManifest(t, rm, rs), serveManifest(t, cm, cs)))
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if res.VerifiedKey != KeyRecovery || !res.Stale || res.LatestVersion != "v1.2.3" {
+		t.Fatalf("want the recovery mirror's stale result, got %+v", res)
+	}
+	if fmt.Sprint(store.revoked) != fmt.Sprint([]uint64{currentID}) {
+		t.Fatalf("revoked = %X, want %X", store.revoked, currentID)
+	}
+	if store.seq != 8 {
+		t.Fatalf("floor = %d, want 8 (the revoked-key manifest must not move it)", store.seq)
+	}
+}
+
+// TestCheckStoreErrorStopsMirrorWalk: a failing local state store is not a
+// mirror problem; the check ends without trying the next mirror.
+func TestCheckStoreErrorStopsMirrorWalk(t *testing.T) {
+	current, _, keys := genTestKeys(t)
+	m, s := signedPair(t, current, 8, nil)
+	first, _ := countingServer(t, m, s)
+	second, hits := countingServer(t, m, s)
+	store := &memSeqStore{loadErr: errors.New("disk on fire")}
+	_, err := Check(context.Background(), mirrorConfig(store, keys, first, second))
+	if err == nil || !strings.Contains(err.Error(), "disk on fire") {
+		t.Fatalf("want the store error, got %v", err)
+	}
+	if *hits != 0 {
+		t.Fatalf("second mirror got %d requests after a store error, want none", *hits)
+	}
+}
+
 func TestCheckBadSignature(t *testing.T) {
 	current, _, keys := genTestKeys(t)
 	manifest, sig := signDoc(t, current, checkManifestDoc())
