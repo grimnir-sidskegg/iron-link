@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'src/app/licenses.dart';
 import 'src/app/session.dart';
 import 'src/app/theme_controller.dart';
 import 'src/ipc/client.dart';
@@ -14,6 +15,8 @@ import 'src/ui/app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Lazy: the asset is read only when the license page opens.
+  registerGoModuleLicenses();
   final client = DaemonClient();
   final session = DaemonSession(client)..start();
   // The persisted appearance theme, read before first paint.

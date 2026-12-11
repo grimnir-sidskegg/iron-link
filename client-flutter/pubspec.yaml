@@ -42,6 +42,10 @@ flutter:
     # The app emblem, rendered (with a state-colored status dot) into the
     # tray icon's ARGB pixmap at runtime — see lib/src/platform/tray/tray_icon.dart.
     - assets/logo-emblem.png
+    # The daemon's Go module licenses (Part 1 of THIRD_PARTY_LICENSES, written
+    # by scripts/gen-go-licenses.py), shown on the open-source licenses page —
+    # see lib/src/app/licenses.dart.
+    - assets/licenses/go-modules.txt
   fonts:
     # The designer's type system (bundled, not network-fetched — the app stays
     # offline-first and dependency-light, the same call as the flag subset

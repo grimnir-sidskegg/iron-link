@@ -8,8 +8,10 @@ own page, [`updates.md`](updates.md).
 
 `scripts/check.sh` runs `go vet` + `go test` (including the Go side of the
 wire contract), a 3-OS cross-build, a check that `THIRD_PARTY_LICENSES`
-lists exactly the Go modules the release builds link (after a dependency
-change, regenerate it with `python3 scripts/gen-go-licenses.py`) and, when
+lists exactly the Go modules the release builds link, together with its
+copy `client-flutter/assets/licenses/go-modules.txt` that the client's
+license page reads (after a dependency change, regenerate both with
+`python3 scripts/gen-go-licenses.py`) and, when
 a Dart SDK is on `PATH`, a `dart format` check of the client; `cd client-flutter && flutter analyze
 && flutter test` covers the rest of the client. Run both before pushing
 daemon, wire or client changes. Format client code with

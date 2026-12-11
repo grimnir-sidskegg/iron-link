@@ -153,6 +153,25 @@ void main() {
       expect(find.text('Check directly'), findsOneWidget);
     });
 
+    testWidgets('the open-source licenses entry opens the license page', (
+      tester,
+    ) async {
+      await _pumpPage(tester);
+      final entry = find.text('Open-source licenses');
+      await tester.scrollUntilVisible(entry, 200);
+      expect(entry, findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.ancestor(of: entry, matching: find.byType(IronSettingRow)),
+          matching: find.byType(IronButton),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(LicensePage), findsOneWidget);
+      expect(find.text('iron-link'), findsWidgets);
+    });
+
     testWidgets('a toggle saves only its flag over the current document', (
       tester,
     ) async {

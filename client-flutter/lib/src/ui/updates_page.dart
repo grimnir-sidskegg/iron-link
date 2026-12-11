@@ -150,6 +150,8 @@ class _UpdatesPageState extends State<UpdatesPage> {
             const SizedBox(height: 20),
             _policySection(doc),
           ],
+          const SizedBox(height: 20),
+          _aboutSection(),
         ],
       ),
     );
@@ -197,6 +199,30 @@ class _UpdatesPageState extends State<UpdatesPage> {
               style: TextStyle(fontSize: 12, color: context.appColors.warning),
             ),
           ),
+      ],
+    );
+  }
+
+  /// The license page lists the client's own (Flutter engine and Dart
+  /// packages) and, registered in main(), the daemon's Go modules. It needs
+  /// neither the daemon nor the settings document, so it always renders.
+  Widget _aboutSection() {
+    return IronSectionGroup(
+      title: 'About',
+      rows: [
+        IronSettingRow(
+          title: 'Open-source licenses',
+          subtitle: 'Third-party components in the client and the daemon',
+          trailing: IronButton(
+            label: 'View',
+            icon: Icons.description_outlined,
+            onPressed: () => showLicensePage(
+              context: context,
+              applicationName: 'iron-link',
+              applicationVersion: clientVersion,
+            ),
+          ),
+        ),
       ],
     );
   }
