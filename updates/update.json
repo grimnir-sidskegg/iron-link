@@ -1,21 +1,21 @@
 {
   "schema": 1,
-  "seq": 4,
+  "seq": 5,
   "channel": "stable",
-  "version": "v0.3.2",
-  "published_at": "2026-10-18T16:17:39Z",
-  "expires_at": "2027-04-16T16:17:39Z",
-  "notes_url": "https://github.com/grimnir-sidskegg/iron-link/releases/tag/v0.3.2",
+  "version": "v0.4.0",
+  "published_at": "2026-12-11T23:29:26Z",
+  "expires_at": "2027-06-09T23:29:26Z",
+  "notes_url": "https://github.com/grimnir-sidskegg/iron-link/releases/tag/v0.4.0",
   "artifacts": [
     {
       "os": "windows",
       "arch": "amd64",
       "kind": "installer",
-      "name": "iron-link-0.3.2-windows-amd64-setup.exe",
-      "size": 26767966,
-      "sha256": "f60aa02ff8ebddc020c4d767c069b0d2856438c267cc45ab5a7f31c5c46099b7",
+      "name": "iron-link-0.4.0-windows-amd64-setup.exe",
+      "size": 27438554,
+      "sha256": "336201b5206748ee074eb1f5e4b9c98cf1f47cb38fe3f803a0c3d2588e656d8b",
       "urls": [
-        "https://github.com/grimnir-sidskegg/iron-link/releases/download/v0.3.2/iron-link-0.3.2-windows-amd64-setup.exe"
+        "https://github.com/grimnir-sidskegg/iron-link/releases/download/v0.4.0/iron-link-0.4.0-windows-amd64-setup.exe"
       ]
     },
     {
