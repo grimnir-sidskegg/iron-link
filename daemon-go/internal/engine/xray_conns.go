@@ -20,16 +20,18 @@
 // (session or ephemeral probe). Conns are returned unwrapped: xray
 // type-asserts them (*net.TCPConn, *internet.PacketConnWrapper).
 //
-// Passed through unchanged:
-//   - dials whose context carries no BuildXray instance (validate.go builds
-//     without starting; xray's gRPC transport dials on grpc-go's own context,
-//     which drops the instance — its pooled connections are not bounded here);
-//   - xray DNS queries (inbound tag xrayDNSTag). xray resolves a node domain
-//     through a PROCESS-WIDE dns client, the one of the instance constructed
-//     last (core.New → internet.InitSystemDialer) — after a latency probe that
-//     is the probe, possibly closed by now, while the session or a parallel
-//     probe still resolves through it. Refusing its queries would break their
-//     node lookups.
+// Every xray socket also passes xrayControl (dialmark_*.go), registered as an
+// xray dialer controller, which applies the same TUN exemption sing-box gives
+// its own sockets; and a node server given by domain is resolved here through
+// the user's DNS settings (noderesolve.go) — the compiled configs give xray no
+// resolver of its own.
+//
+// Dials whose context carries no BuildXray instance (validate.go builds without
+// starting; xray's gRPC transport dials on grpc-go's own context, which drops
+// the instance) get the exemption and the resolution but are not bounded to an
+// instance's lifetime — gRPC's pooled connections are not closed at instance
+// Close. They are kept in unownedConns, so a default-interface change still
+// closes them.
 
 package engine
 
@@ -39,23 +41,26 @@ import (
 	"net"
 	"sync"
 	"syscall"
+	"time"
 
 	xnet "github.com/xtls/xray-core/common/net"
-	xsession "github.com/xtls/xray-core/common/session"
 	xcore "github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/transport/internet"
 )
 
 func init() {
+	// Registered before the alternative dialer is installed:
+	// RegisterDialerController reports an error once a custom dialer is in
+	// place (it still appends). The inner DefaultSystemDialer runs the
+	// controllers on every TCP dial and UDP ListenPacket.
+	if err := internet.RegisterDialerController(xrayControl); err != nil {
+		panic(err)
+	}
 	internet.UseAlternativeSystemDialer(lifetimeDialer{inner: &internet.DefaultSystemDialer{}})
 }
 
 // errXrayClosed is returned for a dial attempted after its instance closed.
 var errXrayClosed = errors.New("xray instance closed")
-
-// xrayDNSTag is the "dns.tag" of every compiled xray config (compile.go):
-// xray stamps it as the inbound tag of its DNS queries' dispatch.
-const xrayDNSTag = "dns-internal"
 
 // lifetimeDialer is the process-wide xray system dialer (see the file comment).
 type lifetimeDialer struct {
@@ -64,23 +69,21 @@ type lifetimeDialer struct {
 
 func (d lifetimeDialer) Dial(ctx context.Context, src xnet.Address, dest xnet.Destination, sockopt *internet.SocketConfig) (net.Conn, error) {
 	var t *xrayConnTracker
-	// DNS first: a DNS query can run on an instance still being built (core.New
-	// already made its dns client the process-wide one, before BuildXray adds
-	// the tracker), when reading its feature list would race AddFeature. Every
-	// other dial comes after Start, when the list no longer changes; a closed
-	// instance keeps its tracker.
-	if in := xsession.InboundFromContext(ctx); in != nil && in.Tag == xrayDNSTag {
-		return d.inner.Dial(ctx, src, dest, sockopt)
-	}
 	if inst := xcore.FromContext(ctx); inst != nil {
 		t, _ = inst.GetFeature((*xrayConnTracker)(nil)).(*xrayConnTracker)
 	}
 	if t == nil {
-		return d.inner.Dial(ctx, src, dest, sockopt)
+		// No owning instance (xray's gRPC transport): track the socket
+		// process-wide so an interface change still closes it.
+		conn, err := d.dial(ctx, src, dest, sockopt)
+		if err == nil {
+			unownedConns.add(conn)
+		}
+		return conn, err
 	}
 	dctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(t.ctx, cancel)
-	conn, err := d.inner.Dial(dctx, src, dest, sockopt)
+	conn, err := d.dial(dctx, src, dest, sockopt)
 	stop()
 	cancel()
 	if err != nil {
@@ -94,6 +97,54 @@ func (d lifetimeDialer) Dial(ctx context.Context, src xnet.Address, dest xnet.De
 		return nil, errXrayClosed
 	}
 	return conn, nil
+}
+
+// nodeAddrAttemptTimeout bounds a TCP connect to one of several resolved node
+// addresses. A UDP socket cannot fail at dial time, so UDP takes the first
+// address in the strategy's order, as sing-box does.
+const nodeAddrAttemptTimeout = 5 * time.Second
+
+// unownedConns tracks the sockets dialed with no owning instance; only an
+// interface change (XrayBackend.InterfaceUpdated) resets it.
+var unownedConns = &xrayConnTracker{conns: map[net.Conn]struct{}{}, pruneAt: minPruneAt}
+
+// dial refuses the dial while a TUN is up without a default interface (the
+// controller could not bind the socket, and xray only logs a controller
+// error, so the socket would loop into the tunnel), resolves a domain server
+// through the DNS settings, and dials the addresses in the resolver's order
+// until one connects.
+func (d lifetimeDialer) dial(ctx context.Context, src xnet.Address, dest xnet.Destination, sockopt *internet.SocketConfig) (net.Conn, error) {
+	if tunBypassUnrouted() {
+		return nil, errNoDefaultInterface
+	}
+	if !dest.Address.Family().IsDomain() {
+		return d.inner.Dial(ctx, src, dest, sockopt)
+	}
+	addrs, err := resolveNode(ctx, dest.Address.Domain())
+	if err != nil {
+		return nil, err
+	}
+	var errs []error
+	for i, a := range addrs {
+		ipDest := dest
+		ipDest.Address = xnet.IPAddress(a.AsSlice())
+		actx, cancel := ctx, context.CancelFunc(func() {})
+		if dest.Network == xnet.Network_TCP && i < len(addrs)-1 {
+			// Not the last address: give up on this one early instead of
+			// spending xray's 16 s connect timeout before the next.
+			actx, cancel = context.WithTimeout(ctx, nodeAddrAttemptTimeout)
+		}
+		conn, err := d.inner.Dial(actx, src, ipDest, sockopt)
+		cancel()
+		if err == nil {
+			return conn, nil
+		}
+		errs = append(errs, err)
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, errors.Join(errs...)
 }
 
 func (d lifetimeDialer) DestIpAddress() net.IP { return d.inner.DestIpAddress() }
@@ -134,7 +185,9 @@ func (*xrayConnTracker) Start() error { return nil }
 // Close cancels the instance's pending dials and closes its open sockets;
 // later dials are refused. Instance.Close calls it; repeated calls are no-ops.
 func (t *xrayConnTracker) Close() error {
-	t.cancel()
+	if t.cancel != nil { // nil for unownedConns, which is never closed
+		t.cancel()
+	}
 	t.mu.Lock()
 	conns := t.conns
 	t.conns = nil
@@ -143,6 +196,25 @@ func (t *xrayConnTracker) Close() error {
 		_ = c.Close()
 	}
 	return nil
+}
+
+// reset closes the sockets open now and keeps the tracker running: after a
+// default-interface change they stay bound to the old interface, so the
+// transports must redial (sing-box closes its own connections the same way,
+// NetworkManager.ResetNetwork).
+func (t *xrayConnTracker) reset() {
+	t.mu.Lock()
+	if t.conns == nil {
+		t.mu.Unlock()
+		return
+	}
+	conns := t.conns
+	t.conns = make(map[net.Conn]struct{}, minPruneAt)
+	t.pruneAt = minPruneAt
+	t.mu.Unlock()
+	for c := range conns {
+		_ = c.Close()
+	}
 }
 
 // add records c; false once the tracker is closed. Sockets the transports

@@ -23,3 +23,11 @@ func markControl(network, address string, c syscall.RawConn) error {
 		_ = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, AutoRedirectOutputMark)
 	})
 }
+
+// xrayControl is the TUN exemption every xray socket gets (registered as an
+// xray dialer controller, xray_conns.go): the own-output fwmark, as for any
+// other daemon dial. The compiled xray outbounds also set sockopt.mark; the
+// controller covers every socket regardless of what a config carries.
+func xrayControl(network, address string, c syscall.RawConn) error {
+	return markControl(network, address, c)
+}

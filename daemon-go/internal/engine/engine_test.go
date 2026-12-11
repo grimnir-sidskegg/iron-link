@@ -75,5 +75,22 @@ func TestConstructNodeTUNConfigs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildBox (TUN + compiled node config): %v", err)
 	}
+	// Session.Start installs the TUN bypass only for a box like this one.
+	if !hasTunInbound(b) {
+		t.Error("hasTunInbound = false for the TUN config")
+	}
+	b.Close()
+
+	sbCfg, _, err = NodeSocksConfigs(v, "127.0.0.1", freePort(t))
+	if err != nil {
+		t.Fatalf("NodeSocksConfigs: %v", err)
+	}
+	b, err = BuildBox(sbCfg, []Backend{newXrayBackend(xinst)}, nil)
+	if err != nil {
+		t.Fatalf("BuildBox (SOCKS): %v", err)
+	}
+	if hasTunInbound(b) {
+		t.Error("hasTunInbound = true for the SOCKS config: a proxy-mode session would bind its dials")
+	}
 	b.Close()
 }

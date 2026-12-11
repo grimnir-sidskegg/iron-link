@@ -131,6 +131,15 @@ type manager struct {
 func newManager(st *store.Store) *manager {
 	m := &manager{store: st, version: version, subRetry: map[string]subscriptionRetry{}}
 	m.setLogger(newMemoryLogger())
+	// xray node domains resolve through the settings' DNS; with no session
+	// running the engine reads them from the store at each lookup.
+	engine.SetNodeDNSSource(func() (engine.Tunables, error) {
+		s, err := st.LoadSettings()
+		if err != nil {
+			return engine.Tunables{}, err
+		}
+		return tunablesFromSettings(s), nil
+	})
 	return m
 }
 

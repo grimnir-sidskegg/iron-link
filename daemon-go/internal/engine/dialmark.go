@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"net"
 	"sync/atomic"
 	"syscall"
@@ -12,37 +13,60 @@ import (
 
 // tunBypass holds the active TUN session's interface-bind control — sing-box's
 // own AutoDetectInterfaceFunc, which pins a dial to the physical default
-// interface (excluding our TUN, the same way sing-box keeps its own `direct`
-// outbound from looping back into the tunnel). It is nil when no TUN session is
-// up: a raw dial is already direct then and needs no exemption.
+// interface (excluding our TUN, the same way sing-box keeps its own outbounds
+// from looping back into the tunnel) — and a check that the monitor behind it
+// currently knows a default interface. It is nil when no TUN session is up: a
+// raw dial is already direct then and needs no exemption.
 //
-// Off Linux this is how a probe dial escapes an active TUN — there is no fwmark
-// there (see dialmark_other.go), and a marked-but-unbound dial would be
-// recaptured by auto_route. On Linux the SO_MARK fwmark is the exemption
-// (dialmark_linux.go); the holder is still set but markControl ignores it.
-var tunBypass atomic.Pointer[control.Func]
+// Off Linux this is how the daemon's own dials escape an active TUN — every
+// xray socket (xrayControl, via the xray dialer controller) and the probe
+// dials (markControl). There is no fwmark there (see dialmark_other.go), and
+// an unbound dial would be recaptured by auto_route. On Linux the SO_MARK
+// fwmark is the exemption (dialmark_linux.go); the holder is still set but
+// the controls ignore it.
+var tunBypass atomic.Pointer[tunBind]
+
+type tunBind struct {
+	bind control.Func
+	// routed reports whether the monitor has a default interface to bind
+	// to; nil means "assume yes" (tests).
+	routed func() bool
+}
 
 // SetTunBypass installs the interface-bind control when a TUN session starts.
-// fn is sing-box's AutoDetectInterfaceFunc: a real bind func under a TUN (an
-// interface monitor exists), nil for a SOCKS/no-TUN session — in which case the
-// bypass is simply cleared. Called by Session.Start; safe for concurrent use.
-func SetTunBypass(fn control.Func) {
+// fn is sing-box's AutoDetectInterfaceFunc; nil clears the bypass. Safe for
+// concurrent use.
+func SetTunBypass(fn control.Func) { setTunBypass(fn, nil) }
+
+func setTunBypass(fn control.Func, routed func() bool) {
 	if fn == nil {
 		tunBypass.Store(nil)
 		return
 	}
-	tunBypass.Store(&fn)
+	tunBypass.Store(&tunBind{bind: fn, routed: routed})
 }
 
-// ClearTunBypass removes the control when the session closes (raw probe dials
-// go back to being direct, since the TUN is gone).
+// ClearTunBypass removes the control when the session closes (raw dials go
+// back to being direct, since the TUN is gone).
 func ClearTunBypass() { tunBypass.Store(nil) }
+
+// errNoDefaultInterface refuses a daemon dial under a TUN while no physical
+// default interface is known: an unbound socket would loop into the tunnel.
+// sing-box fails its own dials the same way (tun.ErrNoRoute).
+var errNoDefaultInterface = errors.New("no default interface to bind the dial to (TUN active)")
+
+// tunBypassUnrouted reports whether a TUN bypass is installed but its monitor
+// has no default interface right now.
+func tunBypassUnrouted() bool {
+	b := tunBypass.Load()
+	return b != nil && b.routed != nil && !b.routed()
+}
 
 // bypassControl pins a dial to the active session's physical default interface
 // when a TUN is up, else is a no-op. It is the off-Linux body of markControl.
 func bypassControl(network, address string, c syscall.RawConn) error {
-	if fn := tunBypass.Load(); fn != nil {
-		return (*fn)(network, address, c)
+	if b := tunBypass.Load(); b != nil {
+		return b.bind(network, address, c)
 	}
 	return nil
 }

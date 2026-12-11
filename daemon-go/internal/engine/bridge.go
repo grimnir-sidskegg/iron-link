@@ -32,6 +32,16 @@ func (o *backendOutbound) Tag() string            { return o.tag }
 func (o *backendOutbound) Network() []string      { return []string{N.NetworkTCP, N.NetworkUDP} }
 func (o *backendOutbound) Dependencies() []string { return nil }
 
+// InterfaceUpdated implements adapter.InterfaceUpdateListener: sing-box calls
+// it on every member outbound after the default interface changed (and on a
+// Windows suspend/resume); a backend that owns sockets bound to the old
+// interface closes them.
+func (o *backendOutbound) InterfaceUpdated(ctx context.Context) {
+	if l, ok := o.be.(interface{ InterfaceUpdated(context.Context) }); ok {
+		l.InterfaceUpdated(ctx)
+	}
+}
+
 // DialContext forwards the routed stream connection to the backend for this
 // outbound's node. Both sides meet at a standard net.Conn.
 func (o *backendOutbound) DialContext(ctx context.Context, network string, dest M.Socksaddr) (net.Conn, error) {

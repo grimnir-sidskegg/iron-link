@@ -32,22 +32,23 @@ type xrayClientNode struct {
 }
 
 // CompileXrayClient builds the xray client config for one node: the node's xray
-// outbound tagged "proxy" (from Profile.XrayOutbound), plus a marked direct
-// freedom outbound for xray's own DNS. It errors when xray cannot dial the
-// node's protocol (e.g. tuic/hysteria/anytls — sing-box-only — or a hysteria2
-// node xray cannot verify). stubListen is the abstract-UDS name for the
-// mandatory no-op socks inbound (xray refuses to start with zero inbounds) —
-// give each live config a distinct name so two instances can coexist.
+// outbound tagged "proxy" (from Profile.XrayOutbound). It errors when xray
+// cannot dial the node's protocol (e.g. tuic/hysteria/anytls — sing-box-only —
+// or a hysteria2 node xray cannot verify). stubListen is the abstract-UDS name
+// for the mandatory no-op socks inbound (xray refuses to start with zero
+// inbounds) — give each live config a distinct name so two instances can
+// coexist.
 //
-// Two own-traffic rules keep the node reachable under the auto_redirect TUN,
-// injected here into the protocol's stream settings:
+// Two own-traffic rules keep the node reachable under the TUN:
 //   - every outbound socket carries sockopt.mark = AutoRedirectOutputMark, the
-//     own-output exempt fwmark the TUN nftables skips (Linux; ignored elsewhere
-//     — the darwin/windows exemption is part of the pending G0 cross-OS gate);
-//   - a domain node address resolves through xray's OWN dns (sockopt
-//     domainStrategy UseIP), whose queries route to the marked "direct"
-//     outbound — never through the OS resolver, whose unmarked sockets the TUN
-//     would re-capture (the strict_route deadlock).
+//     own-output exempt fwmark the auto_redirect nftables skips (Linux). The
+//     process-wide xray dialer controller applies the same exemption to every
+//     xray socket on every OS (xray_conns.go, dialmark_*.go);
+//   - the config has no dns block and no sockopt.domainStrategy, so xray never
+//     resolves the node address itself: a domain reaches the process-wide
+//     dialer as-is and resolves through the user's DNS settings
+//     (noderesolve.go). A hardcoded resolver here would be a second,
+//     unconfigurable DNS path.
 func CompileXrayClient(p proxy.Profile, stubListen string) ([]byte, error) {
 	return compileXrayClientNodes([]xrayClientNode{{ID: singleNodeTag, Profile: p}}, stubListen)
 }
@@ -59,26 +60,12 @@ func CompileXrayClient(p proxy.Profile, stubListen string) ([]byte, error) {
 // node. The FIRST node's outbound is declared first, making it xray's default
 // (a no/unmatched-inbound-tag dispatch still reaches it) — which is why the
 // single-node CompileXrayClient path is behaviour-preserving.
-//
-// The shared scaffolding is unchanged from the single-node config: xray's own
-// dns (queryStrategy UseIPv4, servers 1.1.1.1/8.8.8.8) with the dns-internal ->
-// direct rule kept FIRST in the rule list, a marked direct freedom outbound, and
-// the mandatory stub socks inbound. Each node outbound carries sockopt.mark (the
-// own-output fwmark the auto_redirect TUN skips) and domainStrategy UseIP (xray
-// resolves node domains through its own dns, never the OS resolver the TUN would
-// re-capture).
 func compileXrayClientNodes(nodes []xrayClientNode, stubListen string) ([]byte, error) {
 	if len(nodes) == 0 {
 		return nil, errors.New("xray client config needs at least one node")
 	}
-	outbounds := make([]any, 0, len(nodes)+1)
-	// dns-internal -> direct stays rules[0] (the own-dns invariant compile_test
-	// locks); per-node rules follow. The inbound tags are disjoint, so order
-	// among them is immaterial.
-	rules := []any{map[string]any{
-		"inboundTag":  []any{xrayDNSTag},
-		"outboundTag": "direct",
-	}}
+	outbounds := make([]any, 0, len(nodes))
+	rules := make([]any, 0, len(nodes))
 	for _, n := range nodes {
 		ob, ok, err := n.Profile.XrayOutbound()
 		if err != nil {
@@ -93,32 +80,17 @@ func compileXrayClientNodes(nodes []xrayClientNode, stubListen string) ([]byte, 
 			stream = map[string]any{}
 			ob["streamSettings"] = stream
 		}
-		stream["sockopt"] = map[string]any{
-			"mark":           AutoRedirectOutputMark,
-			"domainStrategy": "UseIP",
-		}
+		stream["sockopt"] = map[string]any{"mark": AutoRedirectOutputMark}
+		dropDownloadDomainStrategy(stream)
 		outbounds = append(outbounds, ob)
 		rules = append(rules, map[string]any{
 			"inboundTag":  []any{n.ID},
 			"outboundTag": n.ID,
 		})
 	}
-	outbounds = append(outbounds, map[string]any{
-		"tag":      "direct",
-		"protocol": "freedom",
-		"settings": map[string]any{"targetStrategy": "UseIP"}, // freedom.domainStrategy is deprecated since xray 26.7
-		"streamSettings": map[string]any{
-			"sockopt": map[string]any{"mark": AutoRedirectOutputMark},
-		},
-	})
 
 	cfg := map[string]any{
 		"log": map[string]any{"loglevel": XrayLogLevel},
-		"dns": map[string]any{
-			"queryStrategy": "UseIPv4",
-			"servers":       []any{"1.1.1.1", "8.8.8.8"},
-			"tag":           xrayDNSTag,
-		},
 		"inbounds": []any{map[string]any{
 			"listen":   stubListen,
 			"protocol": "socks",
@@ -131,6 +103,18 @@ func compileXrayClientNodes(nodes []xrayClientNode, stubListen string) ([]byte, 
 		},
 	}
 	return json.Marshal(cfg)
+}
+
+// dropDownloadDomainStrategy removes a domainStrategy from the sockopt of an
+// xhttp downloadSettings passed through from a share link: with one, xray
+// would resolve the download leg's server itself, outside the DNS settings.
+func dropDownloadDomainStrategy(stream map[string]any) {
+	xhttp, _ := stream["xhttpSettings"].(map[string]any)
+	extra, _ := xhttp["extra"].(map[string]any)
+	dl, _ := extra["downloadSettings"].(map[string]any)
+	if sockopt, ok := dl["sockopt"].(map[string]any); ok {
+		delete(sockopt, "domainStrategy")
+	}
 }
 
 // NodeTUNConfigs compiles the live data plane for one xray-routed node: the

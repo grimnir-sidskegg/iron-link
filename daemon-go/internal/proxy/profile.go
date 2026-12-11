@@ -38,7 +38,7 @@ type Profile interface {
 	// Kind is the protocol tag — the store union key and the NodeInfo badge.
 	Kind() Protocol
 	// ServerAddress / ServerPort are the node's endpoint (for the latency
-	// probe, the off-Linux route_exclude, and the camouflage dial).
+	// probe and the camouflage dial).
 	ServerAddress() string
 	ServerPort() uint16
 	// Identity distinguishes two nodes at the same server:port across a
@@ -65,7 +65,7 @@ type Profile interface {
 	SingBoxOutbound(tag string) (map[string]any, error)
 	// XrayOutbound builds the xray outbound object (protocol/settings/
 	// streamSettings) WITHOUT the own-traffic sockopt — the engine injects
-	// sockopt.mark + domainStrategy into streamSettings. ok=false when xray
+	// sockopt.mark into streamSettings. ok=false when xray
 	// cannot dial this node (tuic/hysteria/anytls; a hysteria2 node that is
 	// insecure without a certificate pin; a shadowsocks node with a plugin).
 	// The returned map MUST carry a "streamSettings" map (possibly empty) for

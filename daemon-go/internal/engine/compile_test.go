@@ -146,22 +146,21 @@ func TestCompileXrayClientRealityXhttpShape(t *testing.T) {
 		t.Errorf("xhttpSettings.extra not passed through: %v", got)
 	}
 
-	// The own-traffic invariants: marked node dial with xray-side resolution,
-	// marked direct, dns routed to direct.
+	// The own-traffic invariants: a marked node dial, and NO xray-side DNS —
+	// no dns block, no domainStrategy, no direct outbound for it — so a domain
+	// server reaches the process-wide dialer unresolved and resolves through
+	// the user's DNS settings (noderesolve.go).
 	if got := dig(t, stream, "sockopt", "mark"); got != float64(AutoRedirectOutputMark) {
 		t.Errorf("proxy sockopt.mark = %v, want %d", got, AutoRedirectOutputMark)
 	}
-	if got := dig(t, stream, "sockopt", "domainStrategy"); got != "UseIP" {
-		t.Errorf("proxy sockopt.domainStrategy = %v, want UseIP", got)
+	if dig(t, stream, "sockopt", "domainStrategy") != nil {
+		t.Errorf("proxy sockopt carries a domainStrategy: xray would resolve the node itself")
 	}
-	if got := dig(t, cfg, "outbounds", 1, "streamSettings", "sockopt", "mark"); got != float64(AutoRedirectOutputMark) {
-		t.Errorf("direct sockopt.mark = %v, want %d", got, AutoRedirectOutputMark)
+	if dig(t, cfg, "dns") != nil {
+		t.Errorf("the xray config carries its own dns block")
 	}
-	if got := dig(t, cfg, "routing", "rules", 0, "inboundTag", 0); got != "dns-internal" {
-		t.Errorf("routing rule inboundTag = %v, want dns-internal", got)
-	}
-	if got := dig(t, cfg, "routing", "rules", 0, "outboundTag"); got != "direct" {
-		t.Errorf("routing rule outboundTag = %v, want direct", got)
+	if n := len(dig(t, cfg, "outbounds").([]any)); n != 1 {
+		t.Errorf("outbounds = %d, want only the node", n)
 	}
 	// The dispatch contract: the node outbound's tag and its inbound-tag rule
 	// both equal singleNodeTag, so the backend's ContextWithInbound{Tag:
@@ -169,10 +168,10 @@ func TestCompileXrayClientRealityXhttpShape(t *testing.T) {
 	if got := dig(t, proxyOut, "tag"); got != singleNodeTag {
 		t.Errorf("outbounds[0].tag = %v, want %q", got, singleNodeTag)
 	}
-	if got := dig(t, cfg, "routing", "rules", 1, "inboundTag", 0); got != singleNodeTag {
+	if got := dig(t, cfg, "routing", "rules", 0, "inboundTag", 0); got != singleNodeTag {
 		t.Errorf("per-node rule inboundTag = %v, want %q", got, singleNodeTag)
 	}
-	if got := dig(t, cfg, "routing", "rules", 1, "outboundTag"); got != singleNodeTag {
+	if got := dig(t, cfg, "routing", "rules", 0, "outboundTag"); got != singleNodeTag {
 		t.Errorf("per-node rule outboundTag = %v, want %q", got, singleNodeTag)
 	}
 }
@@ -213,7 +212,7 @@ func TestCompileXrayClientHysteria2(t *testing.T) {
 		{[]any{"streamSettings", "hysteriaSettings", "auth"}, "pw"},
 		{[]any{"streamSettings", "finalmask", "udp", 0, "type"}, "salamander"},
 		{[]any{"streamSettings", "sockopt", "mark"}, float64(AutoRedirectOutputMark)},
-		{[]any{"streamSettings", "sockopt", "domainStrategy"}, "UseIP"},
+		{[]any{"streamSettings", "sockopt", "domainStrategy"}, nil},
 	} {
 		if got := dig(t, proxyOut, c.path...); got != c.want {
 			t.Errorf("outbounds[0].%v = %v, want %v", c.path, got, c.want)
@@ -261,4 +260,20 @@ func namedNode(name, addr string, security ilproxy.Security, transport ilproxy.T
 	v.ServerName = name
 	v.Address = addr
 	return NamedNode{ID: name, Name: name, Profile: v}
+}
+
+// TestDropDownloadDomainStrategy: a share link's xhttp downloadSettings may
+// carry its own sockopt.domainStrategy; it is removed so the download leg's
+// server resolves through the DNS settings too. Streams without it are
+// left alone.
+func TestDropDownloadDomainStrategy(t *testing.T) {
+	stream := map[string]any{"xhttpSettings": map[string]any{"extra": map[string]any{
+		"downloadSettings": map[string]any{"address": "dl.example.com",
+			"sockopt": map[string]any{"domainStrategy": "UseIPv4", "tcpFastOpen": true}}}}}
+	dropDownloadDomainStrategy(stream)
+	sockopt := dig(t, stream, "xhttpSettings", "extra", "downloadSettings", "sockopt").(map[string]any)
+	if _, has := sockopt["domainStrategy"]; has || sockopt["tcpFastOpen"] != true {
+		t.Errorf("download sockopt = %v, want only domainStrategy removed", sockopt)
+	}
+	dropDownloadDomainStrategy(map[string]any{"network": "tcp"}) // no xhttp: no panic
 }

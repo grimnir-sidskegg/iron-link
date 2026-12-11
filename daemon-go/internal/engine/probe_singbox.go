@@ -49,8 +49,8 @@ import (
 // Off Linux the exemption is route.auto_detect_interface instead (set only when
 // tunExempt): it binds the outbound's underlay dial to the physical default
 // interface, escaping the live TUN the cross-OS way — the same bind sing-box
-// applies to its own outbounds and the markControl probes use (dialmark_other.go),
-// independent of the session's route_exclude_address.
+// applies to its own outbounds and the daemon's other dials get
+// (dialmark_other.go), with no per-node route change.
 func ProbeLatencySingBox(ctx context.Context, p proxy.Profile, url string, tunExempt bool) (time.Duration, error) {
 	ob, err := p.SingBoxOutbound("probe")
 	if err != nil {
@@ -69,8 +69,7 @@ func ProbeLatencySingBox(ctx context.Context, p proxy.Profile, url string, tunEx
 	// the node server) to the physical default interface — excluding the live TUN
 	// exactly as sing-box keeps its own outbounds from looping. This is the
 	// cross-OS analogue of the markControl interface-bind the doctor probes use,
-	// and it escapes the TUN WITHOUT relying on the live session's
-	// route_exclude_address, so even a non-member node probes the real path.
+	// so any node, a member of the session or not, probes the real path.
 	if tunExempt && runtime.GOOS != "linux" {
 		cfgMap["route"] = map[string]any{"auto_detect_interface": true}
 	}

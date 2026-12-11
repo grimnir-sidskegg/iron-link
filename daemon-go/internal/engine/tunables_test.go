@@ -2,24 +2,11 @@ package engine
 
 import (
 	"encoding/json"
-	"runtime"
 	"strings"
 	"testing"
 
 	ilproxy "ironlink/daemon/internal/proxy"
 )
-
-// serverExcludeCount is how many entries serverExcludes adds to the TUN's
-// route_exclude_address for tunablesPlan (one literal server IP, 203.0.113.1).
-// Off Linux that exemption is the fwmark stand-in and is always present; on
-// Linux the fwmark handles it, so PlanTUNConfigs adds nothing here. Keep the
-// shape assertions below honest about that platform split.
-func serverExcludeCount() int {
-	if runtime.GOOS == "linux" {
-		return 0
-	}
-	return 1
-}
 
 // tunablesPlan is a minimal compile-only plan (no cores started, so no
 // with_utls gate — unlike plan_test.go's twoNativePlan).
@@ -69,8 +56,9 @@ func TestPlanTUNDefaultTunablesKeepProvenShape(t *testing.T) {
 	// Link-local / ULA only (169.254.0.0/16, fc00::/7, fe80::/10). The RFC1918
 	// IPv4 ranges are NOT route-excluded — they are steered by the immutable
 	// private-direct route rule so DNS to a LAN resolver is hijacked, not
-	// leaked. Off Linux the server-IP fwmark stand-in adds one more entry.
-	if len(excludes) != 3+serverExcludeCount() {
+	// leaked. No node-server entries on any OS: the daemon's own sockets carry
+	// the TUN exemption themselves.
+	if len(excludes) != 3 {
 		t.Fatalf("default LAN bypass must be link-local/ULA only, got %v", excludes)
 	}
 	for _, e := range excludes {
@@ -129,7 +117,7 @@ func TestPlanTUNCustomTunables(t *testing.T) {
 	if len(addrs) != 1 || !strings.Contains(addrs[0].(string), ".") {
 		t.Fatalf("ip_version=v4 must keep only the v4 address, got %v", addrs)
 	}
-	if got := inbound["route_exclude_address"].([]any); len(got) != 1+serverExcludeCount() {
+	if got := inbound["route_exclude_address"].([]any); len(got) != 1 {
 		t.Fatalf("custom LAN bypass not applied: %v", got)
 	}
 
@@ -204,20 +192,11 @@ func TestPlanTUNLanBypassDisabled(t *testing.T) {
 	}
 	inbound := tunInbound(t, decodeCfg(t, sbCfg))
 	got, present := inbound["route_exclude_address"]
-	if runtime.GOOS == "linux" {
-		// On Linux the fwmark exempts the daemon's own traffic, so a disabled
-		// LAN bypass leaves route_exclude_address out entirely.
-		if present {
-			t.Fatalf("disabled bypass must omit route_exclude_address entirely, got %v", got)
-		}
-		return
-	}
-	// Off Linux the server-IP exemption (the fwmark stand-in) is required for the
-	// data plane and is kept even when LAN bypass is disabled — it is not a user
-	// knob. Only the LAN entries drop out, leaving just the server IP.
-	excludes, _ := got.([]any)
-	if len(excludes) != 1 || excludes[0] != "203.0.113.1/32" {
-		t.Fatalf("off Linux, disabled LAN bypass must still keep the server exemption, got %v", got)
+	// The daemon's own traffic is exempt by socket (fwmark on Linux, interface
+	// bind elsewhere), so on every OS a disabled LAN bypass leaves
+	// route_exclude_address out entirely.
+	if present {
+		t.Fatalf("disabled bypass must omit route_exclude_address entirely, got %v", got)
 	}
 }
 

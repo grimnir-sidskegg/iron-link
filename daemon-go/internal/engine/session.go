@@ -3,9 +3,12 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"sync/atomic"
 
 	box "github.com/sagernet/sing-box"
+	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
 
 	"ironlink/daemon/internal/logs"
 )
@@ -20,6 +23,9 @@ type Session struct {
 	box      atomic.Pointer[box.Box]
 	backends []Backend
 	traffic  TrafficCounter
+	// resolver is the box's node-domain resolver, published in
+	// sessionResolver while the session runs.
+	resolver *boxResolver
 }
 
 // StartOptions are the per-session instrumentation hooks (§6).
@@ -53,26 +59,66 @@ func StartWithOptions(singBoxCfg, xrayCfg []byte, opts StartOptions) (*Session, 
 	// engine-agnostic — future engines append their own backends here.
 	backends := []Backend{newXrayBackend(xinst)}
 	s := &Session{backends: backends}
-	b, err := BuildBox(singBoxCfg, backends, opts.Logger)
+	b, res, err := buildBox(singBoxCfg, backends, opts.Logger)
 	if err != nil {
 		_ = closeBackends(backends)
 		return nil, fmt.Errorf("build sing-box: %w", err)
 	}
 	b.Router().AppendTracker(&s.traffic)
+	// A TUN session binds every daemon dial — each xray socket, the probes —
+	// to the physical default interface off Linux, through sing-box's own
+	// AutoDetectInterfaceFunc (Linux uses the SO_MARK fwmark instead). It is
+	// installed BEFORE Start brings the TUN up so no dial slips through
+	// unbound, and a dial is refused while the monitor knows no default
+	// interface. A proxy-mode session installs nothing: there is no TUN to
+	// escape, and binding would only bypass another VPN the user runs.
+	if hasTunInbound(b) {
+		installTunBypass(b.Network())
+	}
+	// xray node domains resolve through this session's DNS (noderesolve.go)
+	// from before the TUN comes up until after it is gone: the DNS-only idle
+	// resolver carries no TUN exemption. Once the box starts closing a
+	// lookup fails instead.
+	s.resolver = res
+	if res != nil {
+		res.running.Store(true)
+	}
+	publishSessionResolver(res)
 	if err := b.Start(); err != nil {
+		if res != nil {
+			res.running.Store(false)
+		}
+		withdrawSessionResolver(res)
+		ClearTunBypass()
 		b.Close()
 		_ = closeBackends(backends)
 		return nil, fmt.Errorf("start sing-box (open TUN — needs root?): %w", err)
 	}
 	s.box.Store(b)
-	// Under a TUN session sing-box runs a default-interface monitor; reuse its
-	// AutoDetectInterfaceFunc so the daemon's OWN probe dials (doctor, latency)
-	// can be pinned to the physical interface and escape the active TUN off
-	// Linux — exactly as sing-box keeps its own `direct` outbound from looping
-	// (Linux uses the SO_MARK fwmark instead). It is nil for a SOCKS session (no
-	// interface monitor), which clears the bypass.
-	SetTunBypass(b.Network().AutoDetectInterfaceFunc())
 	return s, nil
+}
+
+// hasTunInbound reports whether the box carries a TUN inbound.
+func hasTunInbound(b *box.Box) bool {
+	for _, in := range b.Inbound().Inbounds() {
+		if in.Type() == C.TypeTun {
+			return true
+		}
+	}
+	return false
+}
+
+// installTunBypass installs the network manager's interface-bind control (nil
+// when it runs no interface monitor, which leaves dials unbound).
+func installTunBypass(nm adapter.NetworkManager) {
+	fn := nm.AutoDetectInterfaceFunc()
+	var routed func() bool
+	if runtime.GOOS != "linux" {
+		if mon := nm.InterfaceMonitor(); mon != nil {
+			routed = func() bool { return mon.DefaultInterface() != nil }
+		}
+	}
+	setTunBypass(fn, routed)
 }
 
 // Traffic returns the session's cumulative routed (upload, download) bytes —
@@ -94,16 +140,20 @@ func (s *Session) TrafficApps() []AppBytes {
 // single-xray session had (stop routing traffic before closing the engines it
 // dispatches to).
 func (s *Session) Close() error {
-	// Drop the interface-bind bypass first: with the TUN going down, probe dials
-	// are direct again, and the held func references this box's monitor (closed
-	// below). Safe under the manager's at-most-one-session invariant.
-	ClearTunBypass()
+	if s.resolver != nil {
+		s.resolver.running.Store(false)
+	}
 	var errs []error
 	if b := s.box.Swap(nil); b != nil {
 		if err := b.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("close sing-box: %w", err))
 		}
 	}
+	withdrawSessionResolver(s.resolver)
+	// The bind stays until the TUN is gone (the closed monitor still answers
+	// with its last default interface); from here on dials are direct.
+	// Safe under the manager's at-most-one-session invariant.
+	ClearTunBypass()
 	for _, be := range s.backends {
 		if err := be.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("close %s backend: %w", be.Type(), err))

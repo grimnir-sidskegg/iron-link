@@ -86,6 +86,14 @@ func BuildXray(cfg []byte) (*xcore.Instance, error) {
 // begin routing. Build the daemon with `-tags "with_gvisor,with_utls,with_clash_api,with_quic"` for the
 // gvisor TUN stack used by the configs here (and the QUIC outbounds).
 func BuildBox(singBoxCfg []byte, backends []Backend, lg *logs.Logger) (*box.Box, error) {
+	b, _, err := buildBox(singBoxCfg, backends, lg)
+	return b, err
+}
+
+// buildBox is BuildBox that also returns the box's node-domain resolver (its
+// DNS router with the route's default_domain_resolver — noderesolve.go); nil
+// for a box without DNS.
+func buildBox(singBoxCfg []byte, backends []Backend, lg *logs.Logger) (*box.Box, *boxResolver, error) {
 	outReg := include.OutboundRegistry()
 	for _, be := range backends {
 		be := be // capture per iteration, not a shared loop variable
@@ -104,7 +112,7 @@ func BuildBox(singBoxCfg []byte, backends []Backend, lg *logs.Logger) (*box.Box,
 
 	options, err := json.UnmarshalExtendedContext[option.Options](ctx, singBoxCfg)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	boxOptions := box.Options{Context: ctx, Options: options}
 	// The platform-writer hook needs the with_clash_api build (see
@@ -112,5 +120,14 @@ func BuildBox(singBoxCfg []byte, backends []Backend, lg *logs.Logger) (*box.Box,
 	if lg != nil && logSinkSupported() {
 		boxOptions.PlatformLogWriter = sinkWriter{lg: lg}
 	}
-	return box.New(boxOptions)
+	b, err := box.New(boxOptions)
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := newBoxResolver(ctx, options)
+	if err != nil {
+		b.Close()
+		return nil, nil, err
+	}
+	return b, res, nil
 }

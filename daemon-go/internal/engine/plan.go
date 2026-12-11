@@ -16,7 +16,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/netip"
 	"runtime"
 	"slices"
 	"time"
@@ -339,17 +338,11 @@ func PlanTUNConfigs(p SessionPlan, tunName string) (singBox, xray []byte, err er
 	for _, cidr := range lanBypass {
 		excludes = append(excludes, cidr)
 	}
-	// Off Linux there is no auto_redirect fwmark, so the daemon's OWN connection
-	// to a proxy server (xray's dial, and the latency probe that rides the same
-	// path) would be re-captured by auto_route and loop. Exclude the member
-	// nodes' server IPs from the TUN route so those connections egress the
-	// physical interface instead. (Native/sing-box dials are already exempt via
-	// auto_detect_interface; this is for the in-process xray sockets.)
-	if runtime.GOOS != "linux" {
-		for _, cidr := range serverExcludes(p) {
-			excludes = append(excludes, cidr)
-		}
-	}
+	// No node-server exclusions: the daemon's own sockets (sing-box's and
+	// every xray socket) carry sing-box's TUN exemption themselves — the
+	// interface bind off Linux, the own-output fwmark on Linux — so a node
+	// added or re-resolved after activation needs no route change
+	// (xray_conns.go, dialmark_*.go).
 	if len(excludes) > 0 {
 		inbound["route_exclude_address"] = excludes
 	}
@@ -376,62 +369,6 @@ func PlanTUNConfigs(p SessionPlan, tunName string) (singBox, xray []byte, err er
 	}
 	xray, err = p.xrayConfig("@il-xray-plan-tun")
 	return singBox, xray, err
-}
-
-// serverExcludes resolves every member node's server address to its IPs and
-// returns them as host-mask CIDRs for route_exclude_address (the cross-platform
-// stand-in for the Linux auto_redirect fwmark — see PlanTUNConfigs). Best
-// effort: a literal IP is used as-is; a name that does not resolve is skipped
-// (the worst case is the pre-existing loop for that one node). Resolution runs
-// at activation, before the TUN is up, so the system resolver is reachable.
-func serverExcludes(p SessionPlan) []string {
-	hosts := map[string]struct{}{}
-	add := func(n *NamedNode) {
-		if n != nil && n.Profile != nil && n.Profile.ServerAddress() != "" {
-			hosts[n.Profile.ServerAddress()] = struct{}{}
-		}
-	}
-	for i := range p.Natives {
-		add(&p.Natives[i])
-	}
-	for i := range p.XrayNodes {
-		add(&p.XrayNodes[i])
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	seen := map[string]struct{}{}
-	var out []string
-	push := func(a netip.Addr) {
-		a = a.Unmap()
-		var cidr string
-		switch {
-		case a.Is4():
-			cidr = a.String() + "/32"
-		case a.Is6():
-			cidr = a.String() + "/128"
-		default:
-			return
-		}
-		if _, dup := seen[cidr]; !dup {
-			seen[cidr] = struct{}{}
-			out = append(out, cidr)
-		}
-	}
-	for host := range hosts {
-		if a, err := netip.ParseAddr(host); err == nil {
-			push(a)
-			continue
-		}
-		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-		if err != nil {
-			continue
-		}
-		for _, ip := range ips {
-			push(ip)
-		}
-	}
-	return out
 }
 
 // applyCache adds the experimental cache-file block (see CachePath).

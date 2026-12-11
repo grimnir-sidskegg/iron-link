@@ -10,6 +10,7 @@ import (
 	"context"
 	"net"
 	"sync"
+	"time"
 
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
@@ -32,6 +33,10 @@ const OutboundType = "xray-reality"
 // one-shot that leaks to the default outbound on any re-dispatch).
 type XrayBackend struct {
 	inst *xcore.Instance
+
+	resetMu      sync.Mutex
+	lastReset    time.Time       // the last InterfaceUpdated reset
+	lastResetCtx context.Context // and the context of its round
 }
 
 // newXrayBackend wraps an already-built, already-started xray instance. The
@@ -66,6 +71,35 @@ func (b *XrayBackend) ListenPacket(ctx context.Context, nodeID string, dest M.So
 }
 
 func (b *XrayBackend) Close() error { return b.inst.Close() }
+
+// InterfaceUpdated closes the instance's open sockets after the default
+// interface changed (sing-box's NetworkManager.ResetNetwork calls it through
+// each member outbound, as it does for its own outbounds, and on a Windows
+// suspend/resume): they stay bound to the old interface, and the transports
+// redial on next use. One ResetNetwork round calls every member back to back
+// with the same context, so a call with the last round's context within
+// resetRoundWindow is that round again and is skipped (a later call with the
+// same context — the suspend path reuses one — is a new round). The sockets
+// dialed without an instance (xray's gRPC transport) are reset too.
+func (b *XrayBackend) InterfaceUpdated(ctx context.Context) {
+	b.resetMu.Lock()
+	now := time.Now()
+	same := ctx == b.lastResetCtx && now.Sub(b.lastReset) < resetRoundWindow
+	if !same {
+		b.lastReset, b.lastResetCtx = now, ctx
+	}
+	b.resetMu.Unlock()
+	if same {
+		return
+	}
+	if t, ok := b.inst.GetFeature((*xrayConnTracker)(nil)).(*xrayConnTracker); ok {
+		t.reset()
+	}
+	unownedConns.reset()
+}
+
+// resetRoundWindow bounds one ResetNetwork round's calls into a backend.
+const resetRoundWindow = time.Second
 
 // cancelPacketConn cancels the dispatch context when the wrapped PacketConn is
 // closed, reaping xray's outbound link and its goroutine promptly (see
