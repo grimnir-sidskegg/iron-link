@@ -18,10 +18,10 @@ enum HostOs {
   static HostOs get current => Platform.isWindows
       ? HostOs.windows
       : Platform.isLinux
-          ? HostOs.linux
-          : Platform.isMacOS
-              ? HostOs.macos
-              : HostOs.other;
+      ? HostOs.linux
+      : Platform.isMacOS
+      ? HostOs.macos
+      : HostOs.other;
 }
 
 /// True when [url] is an absolute https URL with a host — the only shape
@@ -35,8 +35,11 @@ bool isOpenableUrl(String url) {
 /// Opens [url] in the default browser. Returns false — without spawning
 /// anything — when the URL is not https, the OS has no opener, or the spawn
 /// itself fails.
-Future<bool> openUrl(String url,
-    {HostOs? host, ProcessSpawner spawn = Process.start}) async {
+Future<bool> openUrl(
+  String url, {
+  HostOs? host,
+  ProcessSpawner spawn = Process.start,
+}) async {
   if (!isOpenableUrl(url)) return false;
   final (String? exe, List<String> args) = switch (host ?? HostOs.current) {
     HostOs.linux => ('xdg-open', [url]),

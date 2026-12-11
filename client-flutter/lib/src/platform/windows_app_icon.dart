@@ -84,7 +84,10 @@ Future<Uint8List?> extractWindowsExeIconPng(String exePath) async {
     // The whole resource section, parsed in memory. Resource-tree entry offsets
     // are relative to this block; final data RVAs convert via (rva - rsrcVA).
     final blockData = await read(rsrcPtr, rsrcSize);
-    final block = blockData.buffer.asUint8List(blockData.offsetInBytes, rsrcSize);
+    final block = blockData.buffer.asUint8List(
+      blockData.offsetInBytes,
+      rsrcSize,
+    );
 
     // RT_GROUP_ICON leaf → the icon directory → the best entry's icon id.
     final grp = _resourceData(blockData, block, rsrcVA, _rtGroupIcon, null);
@@ -126,7 +129,12 @@ String _sectionName(ByteData d, int base) {
 /// when given (RT_ICON's id) else takes the first entry (RT_GROUP_ICON); at the
 /// language level it takes the first entry.
 Uint8List? _resourceData(
-    ByteData d, Uint8List block, int rsrcVA, int typeId, int? matchId) {
+  ByteData d,
+  Uint8List block,
+  int rsrcVA,
+  int typeId,
+  int? matchId,
+) {
   final len = block.length;
   final typeDir = _subdirOffset(d, 0, typeId, len);
   if (typeDir == null) return null;
@@ -185,7 +193,8 @@ int? _entryByIdRaw(ByteData d, int dirOff, int id, int len) {
 /// null when the directory is empty / out of range.
 int? _firstEntryRaw(ByteData d, int dirOff, int len) {
   if (dirOff < 0 || dirOff + 16 > len) return null;
-  final count = d.getUint16(dirOff + 12, Endian.little) +
+  final count =
+      d.getUint16(dirOff + 12, Endian.little) +
       d.getUint16(dirOff + 14, Endian.little);
   if (count == 0) return null;
   final e = dirOff + 16;
@@ -304,7 +313,12 @@ bool isPngBytes(Uint8List b) =>
 Future<Uint8List?> _rgbaToPng(Uint8List rgba, int w, int h) async {
   final completer = Completer<ui.Image>();
   ui.decodeImageFromPixels(
-      rgba, w, h, ui.PixelFormat.rgba8888, completer.complete);
+    rgba,
+    w,
+    h,
+    ui.PixelFormat.rgba8888,
+    completer.complete,
+  );
   final image = await completer.future;
   try {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);

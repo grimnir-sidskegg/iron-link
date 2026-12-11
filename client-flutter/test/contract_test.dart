@@ -29,33 +29,42 @@ final requestCases = <String, Request>{
   // session verbs (shared fixtures emitted by the client)
   'requests/activate_defaults.json': const ActivateRequest(),
   'requests/activate_full.json': const ActivateRequest(
-      profile: 'home', node: 'tokyo', routing: 'split', tun: true),
+    profile: 'home',
+    node: 'tokyo',
+    routing: 'split',
+    tun: true,
+  ),
   'requests/status.json': const StatusRequest(),
   'requests/stop_all.json': const StopRequest(),
   'requests/stop_role.json': const StopRequest(role: CoreRole.tun),
   'requests/subscribe.json': const SubscribeRequest(),
   'requests/switch_node.json': const SwitchNodeRequest('osaka'),
   'requests/test_latency_all.json': const TestLatencyRequest(),
-  'requests/test_latency_nodes.json':
-      const TestLatencyRequest(['tokyo', 'osaka']),
+  'requests/test_latency_nodes.json': const TestLatencyRequest([
+    'tokyo',
+    'osaka',
+  ]),
   // store verbs + diagnose + settings (promoted to shared at P0)
   'requests/add_node.json': const AddNodeRequest(
-      'vless://00000000-0000-0000-0000-000000000000@example.com:443'
-      '?security=reality&sni=cdn.example.com&pbk=KEY&fp=chrome&type=tcp'
-      '#Grimnir'),
+    'vless://00000000-0000-0000-0000-000000000000@example.com:443'
+    '?security=reality&sni=cdn.example.com&pbk=KEY&fp=chrome&type=tcp'
+    '#Grimnir',
+  ),
   'requests/add_subscription.json': const AddSubscriptionRequest(
-      'https://example.com/sub',
-      name: 'main',
-      allowInvalidCerts: true,
-      format: 'xray'),
+    'https://example.com/sub',
+    name: 'main',
+    allowInvalidCerts: true,
+    format: 'xray',
+  ),
   'requests/create_profile.json': const CreateProfileRequest('work'),
   'requests/delete_profile.json': const DeleteProfileRequest('old'),
   'requests/diagnose.json': const DiagnoseRequest('tokyo'),
   'requests/traffic_apps.json': const TrafficAppsRequest(),
   'requests/traffic_destinations.json': const TrafficDestinationsRequest(
-      app: '/usr/bin/firefox', since: 1796983200000),
-  'requests/traffic_destinations_all.json':
-      const TrafficDestinationsRequest(),
+    app: '/usr/bin/firefox',
+    since: 1796983200000,
+  ),
+  'requests/traffic_destinations_all.json': const TrafficDestinationsRequest(),
   'requests/doctor.json': const DoctorRequest(),
   'requests/doctor_nodes.json': const DoctorNodesRequest(),
   'requests/network_report.json': const NetworkReportRequest(),
@@ -66,8 +75,9 @@ final requestCases = <String, Request>{
   'requests/list_subscriptions.json': const ListSubscriptionsRequest(),
   'requests/refresh_subscriptions_all.json':
       const RefreshSubscriptionsRequest(),
-  'requests/refresh_subscriptions_one.json':
-      const RefreshSubscriptionsRequest(sub: 'main'),
+  'requests/refresh_subscriptions_one.json': const RefreshSubscriptionsRequest(
+    sub: 'main',
+  ),
   'requests/remove_node.json': const RemoveNodeRequest('3f2a'),
   'requests/remove_routing.json': const RemoveRoutingRequest('r1'),
   'requests/remove_subscription.json': const RemoveSubscriptionRequest('main'),
@@ -88,8 +98,10 @@ final requestCases = <String, Request>{
   'requests/routing_schema.json': const RoutingSchemaRequest(),
   'requests/set_active_profile.json': const SetActiveProfileRequest('main'),
   'requests/set_node_prefs_clear.json': const SetNodePrefsRequest('3f2a'),
-  'requests/set_node_prefs_pin.json':
-      const SetNodePrefsRequest('3f2a', coreOverride: CoreType.xray),
+  'requests/set_node_prefs_pin.json': const SetNodePrefsRequest(
+    '3f2a',
+    coreOverride: CoreType.xray,
+  ),
   'requests/upsert_routing.json': const UpsertRoutingRequest({
     'id': 'r1',
     'name': 'basic',
@@ -110,29 +122,39 @@ final requestCases = <String, Request>{
   'requests/log_history.json': const LogHistoryRequest(limit: 3000),
   'requests/log_history_default.json': const LogHistoryRequest(),
   'requests/log_files.json': const LogFilesRequest(),
-  'requests/log_read.json': const LogReadRequest('daemon-20261210T101500Z.log',
-      offset: 1048576),
-  'requests/log_read_start.json':
-      const LogReadRequest('daemon-20261210T101500Z.log'),
-  'requests/set_settings.json': SetSettingsRequest(Settings(
-    logLevel: 'warn',
-    ipVersion: 'v4',
-    dns: DnsSettings(
+  'requests/log_read.json': const LogReadRequest(
+    'daemon-20261210T101500Z.log',
+    offset: 1048576,
+  ),
+  'requests/log_read_start.json': const LogReadRequest(
+    'daemon-20261210T101500Z.log',
+  ),
+  'requests/set_settings.json': SetSettingsRequest(
+    Settings(
+      logLevel: 'warn',
+      ipVersion: 'v4',
+      dns: DnsSettings(
         servers: [DnsServer(type: 'udp', address: '1.1.1.1')],
         strategy: 'ipv4_only',
-        viaTunnel: true),
-    lanBypass: LanBypassSettings(
-        enabled: true, cidrs: ['10.0.0.0/8', '192.168.0.0/16']),
-    restoreOnStart: false,
-    subscriptionUserAgent: 'clash-verge/1.7',
-    socksPort: 1080,
-    tun: TunSettings(mtu: 9000, stack: 'system', strictRoute: false),
-    latencyProbe: ProbeSettings(
-        url: 'https://cp.cloudflare.com/generate_204', budgetSecs: 20),
-    autoUpdate: true,
-    updateViaTunnel: false,
-    updateViaDirect: true,
-  )),
+        viaTunnel: true,
+      ),
+      lanBypass: LanBypassSettings(
+        enabled: true,
+        cidrs: ['10.0.0.0/8', '192.168.0.0/16'],
+      ),
+      restoreOnStart: false,
+      subscriptionUserAgent: 'clash-verge/1.7',
+      socksPort: 1080,
+      tun: TunSettings(mtu: 9000, stack: 'system', strictRoute: false),
+      latencyProbe: ProbeSettings(
+        url: 'https://cp.cloudflare.com/generate_204',
+        budgetSecs: 20,
+      ),
+      autoUpdate: true,
+      updateViaTunnel: false,
+      updateViaDirect: true,
+    ),
+  ),
 };
 
 /// Response fixtures → assertions on the lenient decode.
@@ -279,8 +301,10 @@ final responseCases = <String, void Function(Response)>{
     // The resolver remedy promotes a reachable upstream — a full server list.
     expect(resolvers.remedy!.dnsStrategy, isNull);
     expect(resolvers.remedy!.dnsServers, isNotNull);
-    expect(resolvers.remedy!.dnsServers!.map((s) => s.address),
-        ['1.1.1.1', '8.8.8.8']);
+    expect(resolvers.remedy!.dnsServers!.map((s) => s.address), [
+      '1.1.1.1',
+      '8.8.8.8',
+    ]);
     expect(resolvers.remedy!.dnsServers!.first.type, 'tls');
   },
   'responses/nodes.json': (r) {
@@ -402,7 +426,10 @@ final responseCases = <String, void Function(Response)>{
     expect(s.dns.servers.single.type, 'tls');
     expect(s.dns.strategy, 'prefer_ipv4');
     expect(s.dns.viaTunnel, isFalse);
-    expect(s.lanBypass.cidrs, hasLength(3)); // link-local / ULA (RFC1918 moved to an immutable route rule)
+    expect(
+      s.lanBypass.cidrs,
+      hasLength(3),
+    ); // link-local / ULA (RFC1918 moved to an immutable route rule)
     expect(s.socksPort, 10808);
     expect(s.tun.strictRoute, isTrue);
     expect(s.latencyProbe.budgetSecs, 45);
@@ -411,9 +438,13 @@ final responseCases = <String, void Function(Response)>{
     expect(s.updateViaTunnel, isTrue);
     expect(s.updateViaDirect, isTrue);
     // The document must survive an edit-and-resend round trip.
-    expect(const DeepCollectionEquality().equals(
-            Settings.fromJson(s.toJson()).toJson(), s.toJson()),
-        isTrue);
+    expect(
+      const DeepCollectionEquality().equals(
+        Settings.fromJson(s.toJson()).toJson(),
+        s.toJson(),
+      ),
+      isTrue,
+    );
   },
   'responses/settings_needs_reactivation.json': (r) {
     r as SettingsResponse;
@@ -468,8 +499,10 @@ final responseCases = <String, void Function(Response)>{
   'responses/update_status_verified.json': (r) {
     final s = (r as UpdateStatusResponse).updateStatus;
     expect(s.downloadState, 'verified');
-    expect(s.setupPath,
-        r'C:\ProgramData\iron-link\updates\iron-link-1.2.3-windows-amd64-setup.exe');
+    expect(
+      s.setupPath,
+      r'C:\ProgramData\iron-link\updates\iron-link-1.2.3-windows-amd64-setup.exe',
+    );
   },
   'responses/log_history.json': (r) {
     final lines = (r as LogHistoryResponse).lines;
@@ -485,8 +518,10 @@ final responseCases = <String, void Function(Response)>{
   },
   'responses/log_files.json': (r) {
     final files = (r as LogFilesResponse).files;
-    expect(files.map((f) => f.name),
-        ['daemon-20261209T081200Z.log', 'daemon-20261210T101500Z.log']);
+    expect(files.map((f) => f.name), [
+      'daemon-20261209T081200Z.log',
+      'daemon-20261210T101500Z.log',
+    ]);
     expect(files.map((f) => f.size), [5242712, 183204]);
   },
   'responses/log_chunk.json': (r) {
@@ -593,9 +628,13 @@ void main() {
       test(fixture, () {
         final expected = readFixture(fixture);
         final actual = request.toJson();
-        expect(deepEq.equals(actual, expected), isTrue,
-            reason: 'emitted ${jsonEncode(actual)}\n'
-                'fixture ${jsonEncode(expected)}');
+        expect(
+          deepEq.equals(actual, expected),
+          isTrue,
+          reason:
+              'emitted ${jsonEncode(actual)}\n'
+              'fixture ${jsonEncode(expected)}',
+        );
         // Null-vs-omitted is part of the contract — deep equality alone
         // would let {"role": null} pass for {}; pin the key sets too.
         expect(actual.keys.toSet(), expected.keys.toSet());
@@ -624,8 +663,11 @@ void main() {
       expect(Event.fromJson({'event': 'from_the_future'}), isA<UnknownEvent>());
     });
     test('unknown fields are ignored', () {
-      final r = Response.fromJson(
-          {'status': 'switched', 'node': 'osaka', 'novel_field': true});
+      final r = Response.fromJson({
+        'status': 'switched',
+        'node': 'osaka',
+        'novel_field': true,
+      });
       expect((r as SwitchedResponse).node, 'osaka');
     });
     test('daemon_version is optional — an old daemon omits it', () {
@@ -652,9 +694,15 @@ void main() {
       ...responseCases.keys,
       ...eventCases.keys,
     };
-    expect(covered.difference(onDisk), isEmpty,
-        reason: 'cases without a fixture file');
-    expect(onDisk.difference(covered), isEmpty,
-        reason: 'fixture files without a Dart case — extend the tables');
+    expect(
+      covered.difference(onDisk),
+      isEmpty,
+      reason: 'cases without a fixture file',
+    );
+    expect(
+      onDisk.difference(covered),
+      isEmpty,
+      reason: 'fixture files without a Dart case — extend the tables',
+    );
   });
 }

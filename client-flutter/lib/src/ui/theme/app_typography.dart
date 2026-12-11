@@ -40,45 +40,73 @@ TextTheme buildIronTextTheme() {
   return const TextTheme(
     // The Home status word ("Connected" / "Disconnected") — 27/700.
     displaySmall: TextStyle(
-        fontFamily: display,
-        fontSize: 27,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.4,
-        height: 1.1),
+      fontFamily: display,
+      fontSize: 27,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.4,
+      height: 1.1,
+    ),
     // Screen titles ("Logs", "Settings", …) — 24/700.
     headlineMedium: TextStyle(
-        fontFamily: display,
-        fontSize: 24,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.3),
+      fontFamily: display,
+      fontSize: 24,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.3,
+    ),
     headlineSmall: TextStyle(
-        fontFamily: display,
-        fontSize: 22,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.2),
+      fontFamily: display,
+      fontSize: 22,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.2,
+    ),
     // Section headers — 16–17/600.
     titleLarge: TextStyle(
-        fontFamily: display, fontSize: 17, fontWeight: FontWeight.w600),
+      fontFamily: display,
+      fontSize: 17,
+      fontWeight: FontWeight.w600,
+    ),
     titleMedium: TextStyle(
-        fontFamily: display, fontSize: 15.5, fontWeight: FontWeight.w600),
+      fontFamily: display,
+      fontSize: 15.5,
+      fontWeight: FontWeight.w600,
+    ),
     // Below here is body/UI in Jakarta.
     titleSmall: TextStyle(
-        fontFamily: ui, fontSize: 13.5, fontWeight: FontWeight.w600),
-    bodyLarge:
-        TextStyle(fontFamily: ui, fontSize: 15, fontWeight: FontWeight.w500),
-    bodyMedium:
-        TextStyle(fontFamily: ui, fontSize: 14, fontWeight: FontWeight.w500),
-    bodySmall:
-        TextStyle(fontFamily: ui, fontSize: 12.5, fontWeight: FontWeight.w500),
-    labelLarge:
-        TextStyle(fontFamily: ui, fontSize: 13, fontWeight: FontWeight.w600),
-    labelMedium:
-        TextStyle(fontFamily: ui, fontSize: 12, fontWeight: FontWeight.w600),
+      fontFamily: ui,
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+    ),
+    bodyLarge: TextStyle(
+      fontFamily: ui,
+      fontSize: 15,
+      fontWeight: FontWeight.w500,
+    ),
+    bodyMedium: TextStyle(
+      fontFamily: ui,
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+    ),
+    bodySmall: TextStyle(
+      fontFamily: ui,
+      fontSize: 12.5,
+      fontWeight: FontWeight.w500,
+    ),
+    labelLarge: TextStyle(
+      fontFamily: ui,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    ),
+    labelMedium: TextStyle(
+      fontFamily: ui,
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+    ),
     labelSmall: TextStyle(
-        fontFamily: ui,
-        fontSize: 11,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.4),
+      fontFamily: ui,
+      fontSize: 11,
+      fontWeight: FontWeight.w500,
+      letterSpacing: 0.4,
+    ),
   );
 }
 
@@ -100,17 +128,22 @@ extension AppTextX on BuildContext {
       _text.bodyMedium?.copyWith(fontFamily: kMonoFamily);
 
   /// Monospace `titleMedium` — for the prominent rate readout in the dashboard.
-  TextStyle? get monoTitleMedium => _text.titleMedium
-      ?.copyWith(fontFamily: kMonoFamily, fontWeight: FontWeight.w500);
+  TextStyle? get monoTitleMedium => _text.titleMedium?.copyWith(
+    fontFamily: kMonoFamily,
+    fontWeight: FontWeight.w500,
+  );
 
   /// A free-size mono style (latency cells, the big Traffic stat number).
-  TextStyle mono(double size,
-          {FontWeight weight = FontWeight.w500, Color? color}) =>
-      TextStyle(
-          fontFamily: kMonoFamily,
-          fontSize: size,
-          fontWeight: weight,
-          color: color);
+  TextStyle mono(
+    double size, {
+    FontWeight weight = FontWeight.w500,
+    Color? color,
+  }) => TextStyle(
+    fontFamily: kMonoFamily,
+    fontSize: size,
+    fontWeight: weight,
+    color: color,
+  );
 
   // ---- Display (Space Grotesk) ----
 

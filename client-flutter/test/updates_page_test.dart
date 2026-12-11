@@ -29,10 +29,11 @@ const _offer = UpdateStatus(
 );
 
 const _noOffer = UpdateStatus(
-    checkedAt: '2026-08-27T12:00:00Z',
-    currentVersion: 'v1.2.3',
-    available: false,
-    transport: 'tunnel');
+  checkedAt: '2026-08-27T12:00:00Z',
+  currentVersion: 'v1.2.3',
+  available: false,
+  transport: 'tunnel',
+);
 
 class _FakeClient extends DaemonClient {
   _FakeClient() : super(endpoint: '/dev/null');
@@ -74,46 +75,59 @@ Future<(_FakeClient, DaemonSession)> _pumpPage(WidgetTester tester) async {
     ..connected = true
     ..updateStatus = _noOffer;
   addTearDown(session.dispose);
-  await tester.pumpWidget(MaterialApp(
-      home: UpdatesPage(client: client, session: session)));
+  await tester.pumpWidget(
+    MaterialApp(
+      home: UpdatesPage(client: client, session: session),
+    ),
+  );
   await tester.pumpAndSettle();
   return (client, session);
 }
 
 /// The switch on the setting row titled [title].
 Finder _switchOf(String title) => find.descendant(
-    of: find.ancestor(
-        of: find.text(title), matching: find.byType(IronSettingRow)),
-    matching: find.byType(IronSwitch));
+  of: find.ancestor(
+    of: find.text(title),
+    matching: find.byType(IronSettingRow),
+  ),
+  matching: find.byType(IronSwitch),
+);
 
-Future<void> _pumpNav(WidgetTester tester, _FakeClient client,
-    DaemonSession session,
-    {required bool updateOffered, ThemeData? theme}) async {
-  await tester.pumpWidget(MaterialApp(
-    theme: theme,
-    home: Scaffold(
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          NavBar(
-            current: 0,
-            connected: true,
-            running: false,
-            updateOffered: updateOffered,
-            onSelect: (_) {},
-            profile: ProfilePill(client: client, session: session),
-          ),
-        ],
+Future<void> _pumpNav(
+  WidgetTester tester,
+  _FakeClient client,
+  DaemonSession session, {
+  required bool updateOffered,
+  ThemeData? theme,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme,
+      home: Scaffold(
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            NavBar(
+              current: 0,
+              connected: true,
+              running: false,
+              updateOffered: updateOffered,
+              onSelect: (_) {},
+              profile: ProfilePill(client: client, session: session),
+            ),
+          ],
+        ),
       ),
     ),
-  ));
+  );
   await tester.pumpAndSettle();
 }
 
 void main() {
   group('UpdatesPage', () {
-    testWidgets('shows versions, last check and the three policy switches',
-        (tester) async {
+    testWidgets('shows versions, last check and the three policy switches', (
+      tester,
+    ) async {
       await _pumpPage(tester);
       expect(find.text('Updates'), findsOneWidget);
       expect(find.textContaining('Last checked:'), findsOneWidget);
@@ -123,8 +137,9 @@ void main() {
       expect(find.text('Check directly'), findsOneWidget);
     });
 
-    testWidgets('a toggle saves only its flag over the current document',
-        (tester) async {
+    testWidgets('a toggle saves only its flag over the current document', (
+      tester,
+    ) async {
       final (client, _) = await _pumpPage(tester);
       // Another editor changed a field after the page loaded; the toggle
       // must not write the page's stale copy back.
@@ -143,8 +158,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(client.saved.last.updateViaDirect, isFalse);
       expect(client.saved.last.updateViaTunnel, isFalse);
-      expect(find.text('Both transports are off — checks are disabled.'),
-          findsOneWidget);
+      expect(
+        find.text('Both transports are off — checks are disabled.'),
+        findsOneWidget,
+      );
 
       await tester.tap(_switchOf('Check for updates automatically'));
       await tester.pumpAndSettle();
@@ -152,16 +169,18 @@ void main() {
       expect(client.saved, hasLength(3));
     });
 
-    testWidgets('a failed save reports and shows the daemon state',
-        (tester) async {
+    testWidgets('a failed save reports and shows the daemon state', (
+      tester,
+    ) async {
       final (client, _) = await _pumpPage(tester);
       client.failSave = true;
       await tester.tap(_switchOf('Check for updates automatically'));
       await tester.pumpAndSettle();
       expect(find.text('daemon said no'), findsOneWidget);
       expect(client.saved, isEmpty);
-      final sw = tester
-          .widget<IronSwitch>(_switchOf('Check for updates automatically'));
+      final sw = tester.widget<IronSwitch>(
+        _switchOf('Check for updates automatically'),
+      );
       expect(sw.value, isTrue);
     });
 
@@ -186,9 +205,9 @@ void main() {
       const families = ['SpaceGrotesk', 'PlusJakartaSans', 'JetBrainsMono'];
       for (final family in families) {
         final bytes = File('assets/fonts/$family.ttf').readAsBytesSync();
-        await (FontLoader(family)
-              ..addFont(Future.value(ByteData.sublistView(bytes))))
-            .load();
+        await (FontLoader(
+          family,
+        )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
       }
     });
 
@@ -214,10 +233,13 @@ void main() {
       final badge = find.byKey(const ValueKey('nav-badge'));
       expect(badge, findsOneWidget);
       // It is the Updates item's dot, not another item's.
-      final item =
-          find.ancestor(of: badge, matching: find.byType(Column)).first;
-      expect(find.descendant(of: item, matching: find.text('Updates')),
-          findsOneWidget);
+      final item = find
+          .ancestor(of: badge, matching: find.byType(Column))
+          .first;
+      expect(
+        find.descendant(of: item, matching: find.text('Updates')),
+        findsOneWidget,
+      );
 
       await _pumpNav(tester, client, session, updateOffered: false);
       expect(find.byKey(const ValueKey('nav-badge')), findsNothing);
@@ -233,8 +255,13 @@ void main() {
       final client = _FakeClient()..profile = 'W' * 40;
       final session = DaemonSession(client);
       addTearDown(session.dispose);
-      await _pumpNav(tester, client, session,
-          updateOffered: true, theme: themeFamilies.first.dark);
+      await _pumpNav(
+        tester,
+        client,
+        session,
+        updateOffered: true,
+        theme: themeFamilies.first.dark,
+      );
       expect(tester.takeException(), isNull);
     });
   });

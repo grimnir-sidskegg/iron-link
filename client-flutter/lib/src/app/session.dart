@@ -41,19 +41,19 @@ class FeedLine {
 /// trace/fatal/panic) onto the four levels the Logs page filters by.
 /// Anything unrecognized counts as info.
 String canonicalLogLevel(String level) => switch (level.toLowerCase()) {
-      'error' || 'err' || 'fatal' || 'panic' => 'error',
-      'warn' || 'warning' => 'warn',
-      'debug' || 'trace' => 'debug',
-      _ => 'info',
-    };
+  'error' || 'err' || 'fatal' || 'panic' => 'error',
+  'warn' || 'warning' => 'warn',
+  'debug' || 'trace' => 'debug',
+  _ => 'info',
+};
 
 /// Severity rank of a canonical level: error 0 … debug 3.
 int logLevelRank(String level) => switch (canonicalLogLevel(level)) {
-      'error' => 0,
-      'warn' => 1,
-      'info' => 2,
-      _ => 3,
-    };
+  'error' => 0,
+  'warn' => 1,
+  'info' => 2,
+  _ => 3,
+};
 
 /// Matches ANSI CSI escape sequences (`ESC [ … final-byte`) — the SGR colour
 /// codes sing-box paints onto a log line.
@@ -102,14 +102,16 @@ String normalizeFeedMessage(String level, String message) {
 
 /// The daemon's settings-change line for the log level:
 /// `settings changed: log_level "info" -> "debug"` (other fields may follow).
-final _logLevelChange =
-    RegExp(r'^settings changed:.*\blog_level "[a-z]*" -> "([a-z]+)"');
+final _logLevelChange = RegExp(
+  r'^settings changed:.*\blog_level "[a-z]*" -> "([a-z]+)"',
+);
 
 /// The daemon's start line, which states the level it starts recording at
 /// (read from the store, without a change line):
 /// `listening at <addr> (config dir <dir>, log level info)`.
-final _logLevelAtStart =
-    RegExp(r'^listening at .*\(config dir .*, log level ([a-z]+)\)$');
+final _logLevelAtStart = RegExp(
+  r'^listening at .*\(config dir .*, log level ([a-z]+)\)$',
+);
 
 /// One second of traffic (deltas, as the daemon emits them).
 class TrafficPoint {
@@ -195,6 +197,7 @@ class DaemonSession extends ChangeNotifier {
   /// Routing targets the running session sent through the active node because
   /// their node or group is gone or undialable (state event / status poll).
   List<String> routingWarnings = const [];
+
   /// The live node's id — what "is this row live" matches on (names may
   /// collide); null from a daemon predating the field.
   String? activeNodeLiveId;
@@ -345,7 +348,8 @@ class DaemonSession extends ChangeNotifier {
   /// [replay] marks a history line (see [_levelGen]).
   void _noteLevelChange(String source, String message, {bool replay = false}) {
     if (source != 'daemon') return;
-    final m = _logLevelChange.firstMatch(message) ??
+    final m =
+        _logLevelChange.firstMatch(message) ??
         _logLevelAtStart.firstMatch(message);
     if (m == null) return;
     if (replay) {
@@ -485,8 +489,13 @@ class DaemonSession extends ChangeNotifier {
         _applyLive(event, DateTime.now());
         return false;
       case CoreErrorEvent():
-        _appendFeed(FeedLine(DateTime.now(), 'error',
-            '[${event.role ?? 'core'}/${event.stage}] ${event.message}'));
+        _appendFeed(
+          FeedLine(
+            DateTime.now(),
+            'error',
+            '[${event.role ?? 'core'}/${event.stage}] ${event.message}',
+          ),
+        );
       case SubscriptionUpdatedEvent():
         // The daemon logs the refresh itself; only the lists need a reload.
         storeRev++;
@@ -499,9 +508,10 @@ class DaemonSession extends ChangeNotifier {
         final st = updateStatus;
         if (st != null) {
           updateStatus = st.withProgress(
-              state: event.state,
-              received: event.received,
-              total: event.total);
+            state: event.state,
+            received: event.received,
+            total: event.total,
+          );
         }
       case UnknownEvent():
         break; // forward compatibility: skip, don't fail
@@ -585,8 +595,10 @@ class DaemonSession extends ChangeNotifier {
       droppedLines = 0;
       for (final l in lines) {
         _noteLevelChange(l.source, l.message, replay: true);
-        _appendFeed(_lineOf(l.seq, l.ts, l.level, l.source, l.message, null),
-            counted: false);
+        _appendFeed(
+          _lineOf(l.seq, l.ts, l.level, l.source, l.message, null),
+          counted: false,
+        );
       }
       for (final l in kept) {
         _appendFeed(l, counted: false);
@@ -645,12 +657,17 @@ class DaemonSession extends ChangeNotifier {
       _lastTs = e.ts;
     }
     _noteLevelChange(e.source, e.message);
-    _appendFeed(
-        _lineOf(seq, e.ts, e.level, e.source, e.message, receivedAt));
+    _appendFeed(_lineOf(seq, e.ts, e.level, e.source, e.message, receivedAt));
   }
 
-  FeedLine _lineOf(int? seq, String ts, String level, String source,
-      String message, DateTime? receivedAt) {
+  FeedLine _lineOf(
+    int? seq,
+    String ts,
+    String level,
+    String source,
+    String message,
+    DateTime? receivedAt,
+  ) {
     final stamp = ts.isEmpty ? null : DateTime.tryParse(ts);
     return FeedLine(
       stamp?.toLocal() ?? receivedAt ?? DateTime.now(),
@@ -722,9 +739,10 @@ class DaemonSession extends ChangeNotifier {
       return;
     }
     updateStatus = st.withProgress(
-        state: cur.downloadState,
-        received: cur.downloadReceived,
-        total: cur.downloadTotal);
+      state: cur.downloadState,
+      received: cur.downloadReceived,
+      total: cur.downloadTotal,
+    );
   }
 
   // ---- explicit update actions (Settings "Check now", the banner buttons) --
@@ -754,7 +772,8 @@ class DaemonSession extends ChangeNotifier {
       final path = st.setupPath;
       if (st.downloadState != 'verified' || path == null || path.isEmpty) {
         throw const UpdateLaunchError(
-            'the daemon did not hand back a verified installer');
+          'the daemon did not hand back a verified installer',
+        );
       }
       _beginUpdating(st);
       try {
@@ -785,7 +804,9 @@ class DaemonSession extends ChangeNotifier {
   /// replaces [updateStatus]; a failure lands in [lastUpdateCheckError] as
   /// `<what> failed: <message>`.
   Future<void> _updateAction(
-      String what, Future<UpdateStatus> Function() action) async {
+    String what,
+    Future<UpdateStatus> Function() action,
+  ) async {
     if (updateBusy) return;
     updateBusy = true;
     lastUpdateCheckError = null;
@@ -869,7 +890,10 @@ class DaemonSession extends ChangeNotifier {
       // installer is still at its UAC prompt.
       final from = _updatingFrom;
       final now = daemonVersion;
-      if (updating && from != null && from.isNotEmpty && now != null &&
+      if (updating &&
+          from != null &&
+          from.isNotEmpty &&
+          now != null &&
           now != from) {
         _endUpdating();
       }

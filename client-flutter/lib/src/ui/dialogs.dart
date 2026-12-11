@@ -29,7 +29,8 @@ Future<String?> promptAdd(BuildContext context) {
           decoration: const InputDecoration(
             labelText: 'Share link or subscription URL',
             hintText: 'vless://…   or   https://…',
-            helperText: 'http(s):// is fetched as a subscription; '
+            helperText:
+                'http(s):// is fetched as a subscription; '
                 'anything else is parsed as a single node',
           ),
           onSubmitted: (v) => Navigator.pop(context, v.trim()),
@@ -37,10 +38,13 @@ Future<String?> promptAdd(BuildContext context) {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
         FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Add')),
+          onPressed: () => Navigator.pop(context, controller.text.trim()),
+          child: const Text('Add'),
+        ),
       ],
     ),
   );
@@ -68,9 +72,10 @@ class DiagnosisDialog extends StatelessWidget {
           return _shell(
             context,
             leading: const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2)),
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
             title: 'Diagnosing $node',
             content: const Padding(
               padding: EdgeInsets.symmetric(vertical: 4),
@@ -83,11 +88,15 @@ class DiagnosisDialog extends StatelessWidget {
           final msg = err is ClientException ? err.message : '$err';
           return _shell(
             context,
-            leading:
-                Icon(Icons.error, color: Theme.of(context).colorScheme.error),
+            leading: Icon(
+              Icons.error,
+              color: Theme.of(context).colorScheme.error,
+            ),
             title: 'Diagnosis: $node',
-            content: Text(msg,
-                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            content: Text(
+              msg,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           );
         }
         return _verdict(context, snap.data!);
@@ -113,7 +122,9 @@ class DiagnosisDialog extends StatelessWidget {
       content: content,
       actions: [
         FilledButton(
-            onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
       ],
     );
   }
@@ -122,10 +133,12 @@ class DiagnosisDialog extends StatelessWidget {
     return AlertDialog(
       title: Row(
         children: [
-          Icon(verdict.ok ? Icons.check_circle : Icons.error,
-              color: verdict.ok
-                  ? context.appColors.statusRunning
-                  : Theme.of(context).colorScheme.error),
+          Icon(
+            verdict.ok ? Icons.check_circle : Icons.error,
+            color: verdict.ok
+                ? context.appColors.statusRunning
+                : Theme.of(context).colorScheme.error,
+          ),
           const SizedBox(width: 8),
           Expanded(child: Text('Diagnosis: ${verdict.node}')),
         ],
@@ -137,19 +150,22 @@ class DiagnosisDialog extends StatelessWidget {
           if (!verdict.ok && verdict.failedStage != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text('Failed at: ${verdict.failedStage}',
-                  style:
-                      TextStyle(color: Theme.of(context).colorScheme.error)),
+              child: Text(
+                'Failed at: ${verdict.failedStage}',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           for (final stage in verdict.stages)
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: Icon(stage.ok ? Icons.check : Icons.close,
-                  color: stage.ok
-                      ? context.appColors.statusRunning
-                      : Theme.of(context).colorScheme.error,
-                  size: 18),
+              leading: Icon(
+                stage.ok ? Icons.check : Icons.close,
+                color: stage.ok
+                    ? context.appColors.statusRunning
+                    : Theme.of(context).colorScheme.error,
+                size: 18,
+              ),
               title: Text('${stage.stage} · ${stage.durationMs} ms'),
               subtitle: stage.error == null ? null : Text(stage.error!),
             ),
@@ -157,7 +173,9 @@ class DiagnosisDialog extends StatelessWidget {
       ),
       actions: [
         FilledButton(
-            onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
       ],
     );
   }
@@ -178,7 +196,10 @@ class NodeDetailsDialog extends StatelessWidget {
   /// an empty object/list becomes a single `{}` / `[]` leaf so the field still
   /// shows.
   static void _flatten(
-      String prefix, Object? v, List<MapEntry<String, String>> out) {
+    String prefix,
+    Object? v,
+    List<MapEntry<String, String>> out,
+  ) {
     if (v is Map) {
       if (v.isEmpty) {
         out.add(MapEntry(prefix, '{}'));
@@ -205,8 +226,9 @@ class NodeDetailsDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.iron;
     final name = config['name'] is String ? config['name'] as String : '';
-    final protocol =
-        config['protocol'] is String ? config['protocol'] as String : '';
+    final protocol = config['protocol'] is String
+        ? config['protocol'] as String
+        : '';
     final profile = config['profile'];
 
     final rows = <MapEntry<String, String>>[];
@@ -238,19 +260,25 @@ class NodeDetailsDialog extends StatelessWidget {
                           children: [
                             SizedBox(
                               width: 150,
-                              child: Text(row.key,
-                                  style: TextStyle(
-                                      color: t.faint,
-                                      fontFamily: kMonoFamily,
-                                      fontSize: 12)),
+                              child: Text(
+                                row.key,
+                                style: TextStyle(
+                                  color: t.faint,
+                                  fontFamily: kMonoFamily,
+                                  fontSize: 12,
+                                ),
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: SelectableText(row.value,
-                                  style: TextStyle(
-                                      color: t.text,
-                                      fontFamily: kMonoFamily,
-                                      fontSize: 12)),
+                              child: SelectableText(
+                                row.value,
+                                style: TextStyle(
+                                  color: t.text,
+                                  fontFamily: kMonoFamily,
+                                  fontSize: 12,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -261,7 +289,9 @@ class NodeDetailsDialog extends StatelessWidget {
       ),
       actions: [
         FilledButton(
-            onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
       ],
     );
   }
@@ -303,34 +333,37 @@ class GroupDetailsDialog extends StatelessWidget {
     final membership = subscriptionName != null
         ? 'Whole subscription — ${subscriptionName!}'
         : 'Hand-picked nodes';
-    final interval =
-        intervalSec != null ? '${intervalSec}s' : 'default (180s)';
+    final interval = intervalSec != null ? '${intervalSec}s' : 'default (180s)';
     final url = (probeUrl != null && probeUrl!.isNotEmpty)
         ? probeUrl!
         : 'default (built-in 204 check)';
 
     Widget row(String label, Widget value) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 130,
-                child: Text(label,
-                    style: TextStyle(
-                        color: t.faint,
-                        fontFamily: kMonoFamily,
-                        fontSize: 12)),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 130,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: t.faint,
+                fontFamily: kMonoFamily,
+                fontSize: 12,
               ),
-              const SizedBox(width: 12),
-              Expanded(child: value),
-            ],
+            ),
           ),
-        );
+          const SizedBox(width: 12),
+          Expanded(child: value),
+        ],
+      ),
+    );
 
-    Widget mono(String s) => SelectableText(s,
-        style:
-            TextStyle(color: t.text, fontFamily: kMonoFamily, fontSize: 12));
+    Widget mono(String s) => SelectableText(
+      s,
+      style: TextStyle(color: t.text, fontFamily: kMonoFamily, fontSize: 12),
+    );
 
     return AlertDialog(
       title: Row(
@@ -365,7 +398,9 @@ class GroupDetailsDialog extends StatelessWidget {
       ),
       actions: [
         FilledButton(
-            onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
       ],
     );
   }
@@ -380,16 +415,19 @@ Future<bool> confirmInstallUpdate(BuildContext context, String version) async {
     builder: (context) => AlertDialog(
       title: Text('Install $version'),
       content: const Text(
-          'iron-link will close, the connection drops for ~30 s while the '
-          'installer runs, then the app restarts. Windows will ask for '
-          'administrator permission once.'),
+        'iron-link will close, the connection drops for ~30 s while the '
+        'installer runs, then the app restarts. Windows will ask for '
+        'administrator permission once.',
+      ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel')),
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
         FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Install')),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Install'),
+        ),
       ],
     ),
   );
@@ -417,10 +455,13 @@ Future<String?> promptProfileName(BuildContext context) {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
         FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Create')),
+          onPressed: () => Navigator.pop(context, controller.text.trim()),
+          child: const Text('Create'),
+        ),
       ],
     ),
   );
@@ -460,11 +501,12 @@ class GroupInitial {
     final allOfSub = spec['all_of_sub'];
     if (allOfSub is String && allOfSub.isNotEmpty) {
       return GroupInitial(
-          name: name,
-          mode: GroupMode.subscription,
-          subId: allOfSub,
-          intervalSec: interval,
-          probeUrl: url);
+        name: name,
+        mode: GroupMode.subscription,
+        subId: allOfSub,
+        intervalSec: interval,
+        probeUrl: url,
+      );
     }
     final members = <String>{
       if (spec['members'] is List)
@@ -472,11 +514,12 @@ class GroupInitial {
           if (m is String) m,
     };
     return GroupInitial(
-        name: name,
-        mode: GroupMode.nodes,
-        members: members,
-        intervalSec: interval,
-        probeUrl: url);
+      name: name,
+      mode: GroupMode.nodes,
+      members: members,
+      intervalSec: interval,
+      probeUrl: url,
+    );
   }
 
   final String name;
@@ -509,7 +552,8 @@ Future<Map<String, Object?>?> promptGroupEditor(
   final editing = initial != null;
   final nameController = TextEditingController(text: initial?.name ?? '');
   final intervalController = TextEditingController(
-      text: initial?.intervalSec != null ? '${initial!.intervalSec}' : '');
+    text: initial?.intervalSec != null ? '${initial!.intervalSec}' : '',
+  );
   final urlController = TextEditingController(text: initial?.probeUrl ?? '');
   final dialableIds = {for (final n in dialable) n.id};
   // Stale stored members (a churned node) have no checkbox — drop them so an
@@ -519,8 +563,8 @@ Future<Map<String, Object?>?> promptGroupEditor(
   };
   final canNodes = dialable.isNotEmpty;
   final canSub = subs.isNotEmpty;
-  var mode = initial?.mode ??
-      (canNodes ? GroupMode.nodes : GroupMode.subscription);
+  var mode =
+      initial?.mode ?? (canNodes ? GroupMode.nodes : GroupMode.subscription);
   // A mode with no source (e.g. an all_of_sub edit whose sub is gone) falls back
   // to the one that has content.
   if (mode == GroupMode.nodes && !canNodes) mode = GroupMode.subscription;
@@ -542,10 +586,14 @@ Future<Map<String, Object?>?> promptGroupEditor(
         // rather than sailing past to an opaque daemon unmarshal error.
         final intervalText = intervalController.text.trim();
         final intervalNum = int.tryParse(intervalText);
-        final intervalOk = intervalText.isEmpty ||
-            (intervalNum != null && intervalNum > 0 && intervalNum <= 0xFFFFFFFF);
-        final membershipOk =
-            mode == GroupMode.nodes ? selected.isNotEmpty : subId != null;
+        final intervalOk =
+            intervalText.isEmpty ||
+            (intervalNum != null &&
+                intervalNum > 0 &&
+                intervalNum <= 0xFFFFFFFF);
+        final membershipOk = mode == GroupMode.nodes
+            ? selected.isNotEmpty
+            : subId != null;
         final valid = name.isNotEmpty && membershipOk && intervalOk;
 
         Map<String, Object?> spec() {
@@ -578,7 +626,8 @@ Future<Map<String, Object?>?> promptGroupEditor(
                     decoration: const InputDecoration(
                       labelText: 'Name',
                       hintText: '⚡ Auto',
-                      helperText: 'The group auto-picks the fastest member '
+                      helperText:
+                          'The group auto-picks the fastest member '
                           'by latency',
                     ),
                     onChanged: (_) => setState(() {}),
@@ -588,10 +637,13 @@ Future<Map<String, Object?>?> promptGroupEditor(
                     SegmentedButton<GroupMode>(
                       segments: const [
                         ButtonSegment(
-                            value: GroupMode.nodes, label: Text('Pick nodes')),
+                          value: GroupMode.nodes,
+                          label: Text('Pick nodes'),
+                        ),
                         ButtonSegment(
-                            value: GroupMode.subscription,
-                            label: Text('From a subscription')),
+                          value: GroupMode.subscription,
+                          label: Text('From a subscription'),
+                        ),
                       ],
                       selected: {mode},
                       onSelectionChanged: (s) => setState(() => mode = s.first),
@@ -610,14 +662,16 @@ Future<Map<String, Object?>?> promptGroupEditor(
                       initialValue: subId,
                       decoration: const InputDecoration(
                         labelText: 'Subscription',
-                        helperText: 'the group follows every node of the '
+                        helperText:
+                            'the group follows every node of the '
                             'subscription you pick',
                       ),
                       items: [
                         for (final s in subs)
                           DropdownMenuItem(
-                              value: s.id,
-                              child: Text(s.name.isNotEmpty ? s.name : s.url)),
+                            value: s.id,
+                            child: Text(s.name.isNotEmpty ? s.name : s.url),
+                          ),
                       ],
                       onChanged: (v) => setState(() => subId = v),
                     ),
@@ -646,8 +700,9 @@ Future<Map<String, Object?>?> promptGroupEditor(
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
             FilledButton(
               onPressed: valid ? () => Navigator.pop(context, spec()) : null,
               child: Text(editing ? 'Save' : 'Create'),
@@ -683,8 +738,10 @@ class _NodePicker extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 4),
-          child: Text('${selected.length} of ${dialable.length} selected',
-              style: t.textTheme.bodySmall),
+          child: Text(
+            '${selected.length} of ${dialable.length} selected',
+            style: t.textTheme.bodySmall,
+          ),
         ),
         DecoratedBox(
           decoration: BoxDecoration(
@@ -706,8 +763,10 @@ class _NodePicker extends StatelessWidget {
                     value: selected.contains(n.id),
                     title: Text(n.name, overflow: TextOverflow.ellipsis),
                     subtitle: n.subId != null && subName[n.subId] != null
-                        ? Text(subName[n.subId]!,
-                            overflow: TextOverflow.ellipsis)
+                        ? Text(
+                            subName[n.subId]!,
+                            overflow: TextOverflow.ellipsis,
+                          )
                         : null,
                     onChanged: (v) {
                       v == true ? selected.add(n.id) : selected.remove(n.id);
@@ -725,7 +784,12 @@ class _NodePicker extends StatelessWidget {
 
 /// The subscription parse formats the daemon accepts, in dropdown order.
 const _subscriptionFormats = [
-  'auto', 'links', 'xray', 'sing-box', 'clash', 'sip008',
+  'auto',
+  'links',
+  'xray',
+  'sing-box',
+  'clash',
+  'sip008',
 ];
 
 /// The background-refresh intervals offered by the editor, in seconds and in
@@ -764,8 +828,10 @@ class SubscriptionEdit {
 /// Prompts to edit a subscription's metadata, pre-filled from [sub]; resolves
 /// to null on cancel. [now] anchors the "Last updated" age (tests pin it).
 Future<SubscriptionEdit?> promptEditSubscription(
-    BuildContext context, SubscriptionInfo sub,
-    {DateTime? now}) {
+  BuildContext context,
+  SubscriptionInfo sub, {
+  DateTime? now,
+}) {
   final nameController = TextEditingController(text: sub.name);
   final urlController = TextEditingController(text: sub.url);
   var enabled = sub.enabled;
@@ -807,18 +873,18 @@ Future<SubscriptionEdit?> promptEditSubscription(
                   decoration: const InputDecoration(labelText: 'URL'),
                 ),
                 const SizedBox(height: 8),
-                Text('Last updated: $lastUpdated',
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.copyWith(color: context.iron.dim)),
+                Text(
+                  'Last updated: $lastUpdated',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: context.iron.dim),
+                ),
                 if (lastError != null && lastError.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text('Last attempt failed: $lastError',
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: context.iron.danger)),
+                  Text(
+                    'Last attempt failed: $lastError',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: context.iron.danger),
+                  ),
                 ],
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
@@ -827,8 +893,9 @@ Future<SubscriptionEdit?> promptEditSubscription(
                   items: [
                     for (final f in formats)
                       DropdownMenuItem(
-                          value: f,
-                          child: Text(f == 'auto' ? 'auto (detect)' : f)),
+                        value: f,
+                        child: Text(f == 'auto' ? 'auto (detect)' : f),
+                      ),
                   ],
                   onChanged: (v) => setState(() => format = v ?? format),
                 ),
@@ -837,7 +904,8 @@ Future<SubscriptionEdit?> promptEditSubscription(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Auto-update'),
                   subtitle: const Text(
-                      'Nodes stay; only the background refresh stops'),
+                    'Nodes stay; only the background refresh stops',
+                  ),
                   value: enabled,
                   onChanged: (v) => setState(() => enabled = v),
                 ),
@@ -846,12 +914,13 @@ Future<SubscriptionEdit?> promptEditSubscription(
                 // stored interval stays visible and comes back untouched.
                 DropdownButtonFormField<int>(
                   initialValue: interval,
-                  decoration:
-                      const InputDecoration(labelText: 'Refresh every'),
+                  decoration: const InputDecoration(labelText: 'Refresh every'),
                   items: [
                     for (final secs in intervals)
                       DropdownMenuItem(
-                          value: secs, child: Text(formatInterval(secs))),
+                        value: secs,
+                        child: Text(formatInterval(secs)),
+                      ),
                   ],
                   onChanged: enabled
                       ? (v) => setState(() => interval = v ?? interval)
@@ -871,28 +940,32 @@ Future<SubscriptionEdit?> promptEditSubscription(
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
               final name = nameController.text.trim();
               final url = urlController.text.trim();
               if (name.isEmpty || url.isEmpty) return;
               Navigator.pop(
-                  context,
-                  SubscriptionEdit(
-                      name: name,
-                      url: url,
-                      enabled: enabled,
-                      allowInvalidCerts: allowInvalidCerts,
-                      // Only a CHANGED interval goes on the wire, like the
-                      // format: echoing a stored value below the daemon's
-                      // floor would block every other edit.
-                      updateIntervalSec:
-                          interval == sub.updateIntervalSec ? null : interval,
-                      // Only a CHANGED format goes on the wire; null keeps
-                      // the daemon's stored pin untouched.
-                      format: format == sub.format ? null : format));
+                context,
+                SubscriptionEdit(
+                  name: name,
+                  url: url,
+                  enabled: enabled,
+                  allowInvalidCerts: allowInvalidCerts,
+                  // Only a CHANGED interval goes on the wire, like the
+                  // format: echoing a stored value below the daemon's
+                  // floor would block every other edit.
+                  updateIntervalSec: interval == sub.updateIntervalSec
+                      ? null
+                      : interval,
+                  // Only a CHANGED format goes on the wire; null keeps
+                  // the daemon's stored pin untouched.
+                  format: format == sub.format ? null : format,
+                ),
+              );
             },
             child: const Text('Save'),
           ),

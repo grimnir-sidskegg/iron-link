@@ -30,11 +30,11 @@ class AppIconResolver {
     List<String>? pixmapDirs,
     bool? isLinux,
     bool? isWindows,
-  })  : _applicationDirs = applicationDirs ?? _defaultApplicationDirs(),
-        _iconThemeDirs = iconThemeDirs ?? _defaultIconThemeDirs(),
-        _pixmapDirs = pixmapDirs ?? const ['/usr/share/pixmaps'],
-        _isLinux = isLinux ?? Platform.isLinux,
-        _isWindows = isWindows ?? Platform.isWindows;
+  }) : _applicationDirs = applicationDirs ?? _defaultApplicationDirs(),
+       _iconThemeDirs = iconThemeDirs ?? _defaultIconThemeDirs(),
+       _pixmapDirs = pixmapDirs ?? const ['/usr/share/pixmaps'],
+       _isLinux = isLinux ?? Platform.isLinux,
+       _isWindows = isWindows ?? Platform.isWindows;
 
   /// `.desktop` database roots, searched in order; later files don't override
   /// earlier index entries (first writer wins, which is fine for our keys).
@@ -154,8 +154,11 @@ class AppIconResolver {
     //    "chromium".
     if (base.length >= 4) {
       final keys = index.keys.where((k) => _tokens(k).contains(base)).toList()
-        ..sort((a, b) =>
-            a.length != b.length ? a.length.compareTo(b.length) : a.compareTo(b));
+        ..sort(
+          (a, b) => a.length != b.length
+              ? a.length.compareTo(b.length)
+              : a.compareTo(b),
+        );
       for (final k in keys) {
         final f = _resolveIconName(index[k]!);
         if (f != null) return f;

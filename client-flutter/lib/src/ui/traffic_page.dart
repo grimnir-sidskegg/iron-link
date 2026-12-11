@@ -37,10 +37,10 @@ class TrafficPage extends StatelessWidget {
 enum _Sort { name, total, rate }
 
 String _sortLabel(_Sort s) => switch (s) {
-      _Sort.name => 'Name',
-      _Sort.total => 'Total',
-      _Sort.rate => 'Rate',
-    };
+  _Sort.name => 'Name',
+  _Sort.total => 'Total',
+  _Sort.rate => 'Rate',
+};
 
 /// The "by app" list: while a session runs it polls `traffic_apps` every ~1.5s,
 /// keeps the previous cumulative sample to derive a per-app rate, and lists
@@ -58,8 +58,14 @@ class _ByApp extends StatefulWidget {
 /// One app's derived view: cumulative totals + the rate since the last poll +
 /// the per-route-outcome split (only outcomes with nonzero bytes present).
 class _AppView {
-  _AppView(this.path, this.up, this.down, this.upRate, this.downRate,
-      this.byRoute);
+  _AppView(
+    this.path,
+    this.up,
+    this.down,
+    this.upRate,
+    this.downRate,
+    this.byRoute,
+  );
 
   final String path;
   final int up;
@@ -241,11 +247,11 @@ class _ByAppState extends State<_ByApp> {
             children: [
               Text('Traffic', style: context.screenTitle),
               const SizedBox(height: 2),
-              Text('Throughput over the last 60 seconds.',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: t.dim)),
+              Text(
+                'Throughput over the last 60 seconds.',
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: t.dim),
+              ),
             ],
           ),
         ),
@@ -325,11 +331,11 @@ class _ByAppState extends State<_ByApp> {
             width: double.infinity,
             child: tail.length < 2
                 ? Center(
-                    child: Text('Waiting for traffic…',
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(color: t.faint)),
+                    child: Text(
+                      'Waiting for traffic…',
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: t.faint),
+                    ),
                   )
                 : CustomPaint(
                     painter: _TrafficChartPainter(
@@ -373,21 +379,27 @@ class _ByAppState extends State<_ByApp> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(label.toUpperCase(),
-                style: TextStyle(
-                  color: t.faint,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                )),
+            Text(
+              label.toUpperCase(),
+              style: TextStyle(
+                color: t.faint,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+              ),
+            ),
             const SizedBox(height: 4),
-            Text(formatRate(rate),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.mono(20, weight: FontWeight.w600, color: t.text)),
+            Text(
+              formatRate(rate),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.mono(20, weight: FontWeight.w600, color: t.text),
+            ),
             const SizedBox(height: 2),
-            Text('total ${formatBytes(total)}',
-                style: context.monoBodySmall?.copyWith(color: t.dim)),
+            Text(
+              'total ${formatBytes(total)}',
+              style: context.monoBodySmall?.copyWith(color: t.dim),
+            ),
           ],
         ),
       ],
@@ -419,7 +431,10 @@ class _ByAppState extends State<_ByApp> {
       itemBuilder: (_) => [
         for (final s in _Sort.values)
           CheckedPopupMenuItem(
-              value: s, checked: s == _sort, child: Text(_sortLabel(s))),
+            value: s,
+            checked: s == _sort,
+            child: Text(_sortLabel(s)),
+          ),
       ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -433,9 +448,14 @@ class _ByAppState extends State<_ByApp> {
           children: [
             Icon(Icons.sort, size: 16, color: t.dim),
             const SizedBox(width: 6),
-            Text('Sort: ${_sortLabel(_sort)}',
-                style: TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w600, color: t.text)),
+            Text(
+              'Sort: ${_sortLabel(_sort)}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: t.text,
+              ),
+            ),
           ],
         ),
       ),
@@ -460,12 +480,11 @@ class _ByAppState extends State<_ByApp> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 24),
       child: Center(
-        child: Text(message,
-            textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: t.dim)),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: t.dim),
+        ),
       ),
     );
   }
@@ -482,11 +501,14 @@ class _ByAppState extends State<_ByApp> {
         color: t.accentSoft,
         borderRadius: BorderRadius.circular(11),
       ),
-      child: Text(letter,
-          style: TextStyle(
-              color: t.accentStrong,
-              fontSize: 16,
-              fontWeight: FontWeight.w700)),
+      child: Text(
+        letter,
+        style: TextStyle(
+          color: t.accentStrong,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
     if (icon == null) return fallback;
     return ClipRRect(
@@ -516,8 +538,12 @@ class _ByAppState extends State<_ByApp> {
     return best;
   }
 
-  void _addRule(QuickSubject subject) => addQuickRule(context,
-      client: widget.client, session: widget.session, subject: subject);
+  void _addRule(QuickSubject subject) => addQuickRule(
+    context,
+    client: widget.client,
+    session: widget.session,
+    subject: subject,
+  );
 
   Widget _appTile(_AppView v) {
     final t = context.iron;
@@ -526,59 +552,66 @@ class _ByAppState extends State<_ByApp> {
     _ensureIcon(v.path); // resolve the real icon once, off the build
     final expanded = _expanded == v.path;
     final header = Row(
-        children: [
-          _appAvatar(t, letter, _iconFiles[v.path]),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyLarge
-                        ?.copyWith(color: t.text)),
-                const SizedBox(height: 2),
-                Text(
-                  'total ↑ ${formatBytes(v.up)} · ↓ ${formatBytes(v.down)}',
-                  style: context.monoBodySmall?.copyWith(color: t.dim),
-                ),
-                if (v.byRoute.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: _routeBreakdown(v),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        _appAvatar(t, letter, _iconFiles[v.path]),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('↑ ${formatRate(v.upRate)}',
-                  style: context.monoBodySmall?.copyWith(color: t.text)),
+              Text(
+                name,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyLarge
+                    ?.copyWith(color: t.text),
+              ),
               const SizedBox(height: 2),
-              Text('↓ ${formatRate(v.downRate)}',
-                  style: context.monoBodySmall?.copyWith(color: t.dim)),
+              Text(
+                'total ↑ ${formatBytes(v.up)} · ↓ ${formatBytes(v.down)}',
+                style: context.monoBodySmall?.copyWith(color: t.dim),
+              ),
+              if (v.byRoute.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _routeBreakdown(v),
+                ),
             ],
           ),
-          if (v.path.isNotEmpty)
-            IconButton(
-              key: ValueKey('add-rule-app-${v.path}'),
-              tooltip: 'Add routing rule',
-              visualDensity: VisualDensity.compact,
-              iconSize: 18,
-              color: t.dim,
-              icon: const Icon(Icons.alt_route),
-              onPressed: () =>
-                  _addRule(QuickAppSubject(v.path, route: _dominantRoute(v))),
+        ),
+        const SizedBox(width: 8),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              '↑ ${formatRate(v.upRate)}',
+              style: context.monoBodySmall?.copyWith(color: t.text),
             ),
-          const SizedBox(width: 6),
-          Icon(expanded ? Icons.expand_less : Icons.expand_more,
-              size: 20, color: t.faint),
-        ],
-      );
+            const SizedBox(height: 2),
+            Text(
+              '↓ ${formatRate(v.downRate)}',
+              style: context.monoBodySmall?.copyWith(color: t.dim),
+            ),
+          ],
+        ),
+        if (v.path.isNotEmpty)
+          IconButton(
+            key: ValueKey('add-rule-app-${v.path}'),
+            tooltip: 'Add routing rule',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            color: t.dim,
+            icon: const Icon(Icons.alt_route),
+            onPressed: () =>
+                _addRule(QuickAppSubject(v.path, route: _dominantRoute(v))),
+          ),
+        const SizedBox(width: 6),
+        Icon(
+          expanded ? Icons.expand_less : Icons.expand_more,
+          size: 20,
+          color: t.faint,
+        ),
+      ],
+    );
     return IronCard(
       key: ValueKey('app-${v.path}'),
       padding: const EdgeInsets.all(14),
@@ -590,8 +623,7 @@ class _ByAppState extends State<_ByApp> {
             waitDuration: const Duration(milliseconds: 600),
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
-              onTap: () =>
-                  setState(() => _expanded = expanded ? null : v.path),
+              onTap: () => setState(() => _expanded = expanded ? null : v.path),
               child: header,
             ),
           ),
@@ -605,8 +637,14 @@ class _ByAppState extends State<_ByApp> {
               app: v.path,
               onAddRule: v.path.isEmpty
                   ? null
-                  : (d) => _addRule(QuickDestSubject(v.path,
-                      host: d.host, isDomain: d.isDomain, route: d.route)),
+                  : (d) => _addRule(
+                      QuickDestSubject(
+                        v.path,
+                        host: d.host,
+                        isDomain: d.isDomain,
+                        route: d.route,
+                      ),
+                    ),
             ),
           ],
         ],
@@ -653,7 +691,11 @@ String _appBasename(String path) {
 /// is a smooth (Catmull-Rom) line over a soft gradient fill, download behind and
 /// upload in front.
 class _TrafficChartPainter extends CustomPainter {
-  _TrafficChartPainter({required this.tail, required this.up, required this.down});
+  _TrafficChartPainter({
+    required this.tail,
+    required this.up,
+    required this.down,
+  });
 
   final List<TrafficPoint> tail;
   final Color up;
@@ -670,12 +712,29 @@ class _TrafficChartPainter extends CustomPainter {
       peak = math.max(peak, math.max(p.up.toDouble(), p.down.toDouble()));
     }
     final scaleMax = peak * 1.15;
-    _series(canvas, size, [for (final p in tail) p.down.toDouble()], scaleMax, down);
-    _series(canvas, size, [for (final p in tail) p.up.toDouble()], scaleMax, up);
+    _series(
+      canvas,
+      size,
+      [for (final p in tail) p.down.toDouble()],
+      scaleMax,
+      down,
+    );
+    _series(
+      canvas,
+      size,
+      [for (final p in tail) p.up.toDouble()],
+      scaleMax,
+      up,
+    );
   }
 
   void _series(
-      Canvas canvas, Size size, List<double> values, double scaleMax, Color color) {
+    Canvas canvas,
+    Size size,
+    List<double> values,
+    double scaleMax,
+    Color color,
+  ) {
     final n = values.length;
     final pts = <Offset>[
       for (var i = 0; i < n; i++)
@@ -693,11 +752,10 @@ class _TrafficChartPainter extends CustomPainter {
       fill,
       Paint()
         ..style = PaintingStyle.fill
-        ..shader = ui.Gradient.linear(
-          Offset(0, 0),
-          Offset(0, size.height),
-          [color.withValues(alpha: 0.20), color.withValues(alpha: 0.0)],
-        ),
+        ..shader = ui.Gradient.linear(Offset(0, 0), Offset(0, size.height), [
+          color.withValues(alpha: 0.20),
+          color.withValues(alpha: 0.0),
+        ]),
     );
     canvas.drawPath(
       line,

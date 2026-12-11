@@ -41,8 +41,10 @@ typedef FullDaemonLog = ({String text, int listed, int files, int skipped});
 ///
 /// Throws whatever `log_files` throws — a [DaemonError] from a daemon without
 /// the verb — and a [DaemonUnreachable] / [ProtocolError] at any point.
-Future<FullDaemonLog> fetchFullDaemonLog(DaemonClient client,
-    {void Function(int read, int total)? onProgress}) async {
+Future<FullDaemonLog> fetchFullDaemonLog(
+  DaemonClient client, {
+  void Function(int read, int total)? onProgress,
+}) async {
   final files = await client.logFiles();
   final total = files.fold<int>(0, (sum, f) => sum + f.size);
   final out = StringBuffer();
@@ -97,9 +99,11 @@ String feedAsText(Iterable<FeedLine> lines) {
   final buffer = StringBuffer();
   for (final l in lines) {
     final source = l.source.isEmpty ? '-' : l.source;
-    buffer.writeln('${isoWithOffset(l.at)}  '
-        '${l.level.toUpperCase().padRight(5)}  ${source.padRight(8)}  '
-        '${l.message}');
+    buffer.writeln(
+      '${isoWithOffset(l.at)}  '
+      '${l.level.toUpperCase().padRight(5)}  ${source.padRight(8)}  '
+      '${l.message}',
+    );
   }
   return buffer.toString();
 }
@@ -155,8 +159,7 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   /// The display filter in effect: the choice, capped at what is recorded.
-  int get _shownRank =>
-      _maxRank < _recordingRank ? _maxRank : _recordingRank;
+  int get _shownRank => _maxRank < _recordingRank ? _maxRank : _recordingRank;
 
   /// The frozen view while paused; null when following.
   List<FeedLine>? _frozen;
@@ -223,7 +226,8 @@ class _LogsPageState extends State<LogsPage> {
   /// without any file) gets the in-memory feed saved instead.
   Future<void> _download() async {
     final path = await widget.pickSavePath(
-        'iron-link-logs-${_utcStamp(DateTime.now().toUtc())}.log');
+      'iron-link-logs-${_utcStamp(DateTime.now().toUtc())}.log',
+    );
     if (path == null || !mounted) return; // cancelled
     setState(() {
       _downloading = true;
@@ -232,15 +236,17 @@ class _LogsPageState extends State<LogsPage> {
     try {
       FullDaemonLog? full;
       try {
-        full = await fetchFullDaemonLog(widget.session.client,
-            onProgress: (read, total) {
-          if (mounted) {
-            setState(() {
-              _read = read;
-              _total = total;
-            });
-          }
-        });
+        full = await fetchFullDaemonLog(
+          widget.session.client,
+          onProgress: (read, total) {
+            if (mounted) {
+              setState(() {
+                _read = read;
+                _total = total;
+              });
+            }
+          },
+        );
       } on DaemonError {
         full = null; // an older daemon: no log files to fetch
       }
@@ -250,12 +256,14 @@ class _LogsPageState extends State<LogsPage> {
         final why = full == null
             ? 'This daemon cannot export its log files'
             : full.listed == 0
-                ? 'The daemon has no log files yet'
-                : 'All ${full.listed} log file(s) were rotated away during '
-                    'the download';
+            ? 'The daemon has no log files yet'
+            : 'All ${full.listed} log file(s) were rotated away during '
+                  'the download';
         if (mounted) {
-          showSnack(context,
-              '$why; saved the ${lines.length} lines shown here to $path');
+          showSnack(
+            context,
+            '$why; saved the ${lines.length} lines shown here to $path',
+          );
         }
         return;
       }
@@ -264,13 +272,16 @@ class _LogsPageState extends State<LogsPage> {
         final skipped = full.skipped == 0
             ? ''
             : ' (${full.skipped} rotated away during the download)';
-        showSnack(context,
-            'Saved ${full.files} log file(s)$skipped to $path');
+        showSnack(context, 'Saved ${full.files} log file(s)$skipped to $path');
       }
     } on ClientException catch (e) {
-      if (mounted) showSnack(context, 'Download failed: ${e.message}', error: true);
+      if (mounted) {
+        showSnack(context, 'Download failed: ${e.message}', error: true);
+      }
     } on FileSystemException catch (e) {
-      if (mounted) showSnack(context, 'Could not save: ${e.message}', error: true);
+      if (mounted) {
+        showSnack(context, 'Could not save: ${e.message}', error: true);
+      }
     } finally {
       if (mounted) setState(() => _downloading = false);
     }
@@ -316,8 +327,9 @@ class _LogsPageState extends State<LogsPage> {
       TextSpan(
         text: id,
         style: TextStyle(
-            color: context.appColors.connectionTint(id),
-            fontWeight: FontWeight.w600),
+          color: context.appColors.connectionTint(id),
+          fontWeight: FontWeight.w600,
+        ),
       ),
       TextSpan(text: message.substring(1 + id.length)),
     ];
@@ -333,8 +345,10 @@ class _LogsPageState extends State<LogsPage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge(
-          [widget.session.feedChanges, widget.session.recordingLevel]),
+      listenable: Listenable.merge([
+        widget.session.feedChanges,
+        widget.session.recordingLevel,
+      ]),
       builder: (context, child) {
         final t = context.iron;
         final session = widget.session;
@@ -364,12 +378,11 @@ class _LogsPageState extends State<LogsPage> {
                         Text('Logs', style: context.screenTitle),
                         const SizedBox(height: 2),
                         Text(
-                            'Daemon and core output at the log level set in '
-                            'Settings. Download saves the complete log.',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(color: t.dim)),
+                          'Daemon and core output at the log level set in '
+                          'Settings. Download saves the complete log.',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: t.dim),
+                        ),
                       ],
                     ),
                   ),
@@ -377,8 +390,8 @@ class _LogsPageState extends State<LogsPage> {
                   IronButton(
                     label: _paused
                         ? (newWhilePaused > 0
-                            ? 'Follow ($newWhilePaused new)'
-                            : 'Follow')
+                              ? 'Follow ($newWhilePaused new)'
+                              : 'Follow')
                         : 'Pause',
                     icon: _paused
                         ? Icons.vertical_align_bottom_rounded
@@ -394,7 +407,8 @@ class _LogsPageState extends State<LogsPage> {
                   ),
                   const SizedBox(width: 8),
                   Tooltip(
-                    message: 'Clear this view. The daemon\'s log files are '
+                    message:
+                        'Clear this view. The daemon\'s log files are '
                         'kept and Download still saves them.',
                     child: IronButton(
                       label: 'Clear',
@@ -423,12 +437,15 @@ class _LogsPageState extends State<LogsPage> {
                   if (session.droppedLines > 0) ...[
                     const SizedBox(width: 10),
                     Tooltip(
-                      message: 'Lines the daemon logged that this view never '
+                      message:
+                          'Lines the daemon logged that this view never '
                           'received (it could not keep up, or they were '
                           'logged while disconnected). Download has them.',
-                      child: IronTag('${session.droppedLines} dropped',
-                          color: context.appColors.warning,
-                          icon: Icons.warning_amber_rounded),
+                      child: IronTag(
+                        '${session.droppedLines} dropped',
+                        color: context.appColors.warning,
+                        icon: Icons.warning_amber_rounded,
+                      ),
                     ),
                   ],
                 ],
@@ -442,16 +459,16 @@ class _LogsPageState extends State<LogsPage> {
                   color: t.sidebar,
                   radius: 14,
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 8),
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   child: lines.isEmpty
                       ? Center(
                           child: Text(
                             source.isEmpty
                                 ? 'No log lines yet.'
                                 : 'No lines match the filter.',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
+                            style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(color: t.dim),
                           ),
                         )
@@ -500,9 +517,14 @@ class _LogsPageState extends State<LogsPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Show: ${_levels[_shownRank]}',
-                style: TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w600, color: t.text)),
+            Text(
+              'Show: ${_levels[_shownRank]}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: t.text,
+              ),
+            ),
             const SizedBox(width: 2),
             Icon(Icons.arrow_drop_down_rounded, size: 20, color: t.dim),
           ],
@@ -525,12 +547,15 @@ class _LogsPageState extends State<LogsPage> {
         borderRadius: BorderRadius.circular(8),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Text('Recording: $level',
-              style: TextStyle(
-                  fontSize: 12.5,
-                  color: t.dim,
-                  decoration: open == null ? null : TextDecoration.underline,
-                  decorationColor: t.faint)),
+          child: Text(
+            'Recording: $level',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: t.dim,
+              decoration: open == null ? null : TextDecoration.underline,
+              decorationColor: t.faint,
+            ),
+          ),
         ),
       ),
     );
@@ -547,18 +572,24 @@ class _LogsPageState extends State<LogsPage> {
           const SizedBox(width: 10),
           SizedBox(
             width: 46,
-            child: Text(line.level,
-                style: context.mono(12,
-                    weight: FontWeight.w600,
-                    color: _levelColor(context, line.level))),
+            child: Text(
+              line.level,
+              style: context.mono(
+                12,
+                weight: FontWeight.w600,
+                color: _levelColor(context, line.level),
+              ),
+            ),
           ),
           const SizedBox(width: 6),
           SizedBox(
             width: 64,
-            child: Text(line.source,
-                maxLines: 1,
-                overflow: TextOverflow.clip,
-                style: context.mono(11, color: t.faint)),
+            child: Text(
+              line.source,
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              style: context.mono(11, color: t.faint),
+            ),
           ),
           const SizedBox(width: 6),
           Expanded(

@@ -23,11 +23,11 @@ void main() {
   /// Builds a resolver wired to the temp roots with Linux behavior forced on,
   /// so the test exercises the real algorithm everywhere.
   AppIconResolver makeResolver() => AppIconResolver(
-        applicationDirs: [apps.path],
-        iconThemeDirs: [icons.path],
-        pixmapDirs: [pixmaps.path],
-        isLinux: true,
-      );
+    applicationDirs: [apps.path],
+    iconThemeDirs: [icons.path],
+    pixmapDirs: [pixmaps.path],
+    isLinux: true,
+  );
 
   File writeIcon(String relative) {
     final f = File('${icons.path}/$relative');
@@ -80,9 +80,8 @@ void main() {
 
   test('resolves an absolute-path Icon= value pointing at a PNG', () {
     final png = writeIcon('custom/myapp.png');
-    File('${apps.path}/myapp.desktop').writeAsStringSync(
-      '[Desktop Entry]\nExec=myapp\nIcon=${png.path}\n',
-    );
+    File('${apps.path}/myapp.desktop')
+        .writeAsStringSync('[Desktop Entry]\nExec=myapp\nIcon=${png.path}\n');
     expect(
       makeResolver().resolve('/opt/myapp/myapp'),
       completion(predicate<File?>((f) => f?.path == png.path)),
@@ -92,9 +91,8 @@ void main() {
   test('resolves via /usr/share/pixmaps as a last resort', () {
     final png = File('${pixmaps.path}/kitty.png')
       ..writeAsBytesSync(const [0x89, 0x50, 0x4E, 0x47]);
-    File('${apps.path}/kitty.desktop').writeAsStringSync(
-      '[Desktop Entry]\nExec=kitty\nIcon=kitty\n',
-    );
+    File('${apps.path}/kitty.desktop')
+        .writeAsStringSync('[Desktop Entry]\nExec=kitty\nIcon=kitty\n');
     expect(
       makeResolver().resolve('/usr/bin/kitty'),
       completion(predicate<File?>((f) => f?.path == png.path)),
@@ -112,10 +110,7 @@ void main() {
     File('${apps.path}/hidden.desktop').writeAsStringSync(
       '[Desktop Entry]\nExec=hiddenbin\nIcon=ghost\nNoDisplay=true\n',
     );
-    expect(
-      makeResolver().resolve('/usr/bin/hiddenbin'),
-      completion(isNull),
-    );
+    expect(makeResolver().resolve('/usr/bin/hiddenbin'), completion(isNull));
   });
 
   test('unknown path resolves to null', () {
@@ -147,9 +142,8 @@ void main() {
     writeIcon('hicolor/256x256/apps/chrome-abcdef-Default.png');
     // Chromium must NOT be matched by `chrome` — `chromium` has no `chrome`
     // token, so the equality-of-token rule excludes it.
-    File('${apps.path}/chromium.desktop').writeAsStringSync(
-      '[Desktop Entry]\nExec=chromium\nIcon=chromium\n',
-    );
+    File('${apps.path}/chromium.desktop')
+        .writeAsStringSync('[Desktop Entry]\nExec=chromium\nIcon=chromium\n');
     writeIcon('hicolor/256x256/apps/chromium.png');
 
     expect(

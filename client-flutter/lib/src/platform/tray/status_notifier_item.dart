@@ -14,12 +14,11 @@ class StatusNotifierItem extends DBusObject {
     required DBusArray iconPixmap,
     this.onActivate,
     this.onSecondaryActivate,
-  })  :
-        // Named params can't be private, and the public param is `iconPixmap`
-        // while the field is `_iconPixmap`, so an initializing formal can't apply.
-        // ignore: prefer_initializing_formals
-        _iconPixmap = iconPixmap,
-        super(DBusObjectPath('/StatusNotifierItem'));
+  }) : // Named params can't be private, and the public param is `iconPixmap`
+       // while the field is `_iconPixmap`, so an initializing formal can't apply.
+       // ignore: prefer_initializing_formals
+       _iconPixmap = iconPixmap,
+       super(DBusObjectPath('/StatusNotifierItem'));
 
   static const _interface = 'org.kde.StatusNotifierItem';
 
@@ -45,27 +44,27 @@ class StatusNotifierItem extends DBusObject {
   }
 
   DBusValue _tooltipValue() => DBusStruct([
-        const DBusString(''), // icon name
-        DBusArray(DBusSignature('(iiay)'), []), // icon pixmap
-        const DBusString('iron-link'), // title
-        DBusString(_tooltip), // descriptive text
-      ]);
+    const DBusString(''), // icon name
+    DBusArray(DBusSignature('(iiay)'), []), // icon pixmap
+    const DBusString('iron-link'), // title
+    DBusString(_tooltip), // descriptive text
+  ]);
 
   Map<String, DBusValue> _props() => {
-        'Category': const DBusString('ApplicationStatus'),
-        'Id': const DBusString('iron-link'),
-        'Title': const DBusString('iron-link'),
-        'Status': const DBusString('Active'),
-        'WindowId': const DBusInt32(0),
-        'IconName': const DBusString(''),
-        'IconPixmap': _iconPixmap,
-        'OverlayIconName': const DBusString(''),
-        'AttentionIconName': const DBusString(''),
-        'AttentionMovieName': const DBusString(''),
-        'ToolTip': _tooltipValue(),
-        'ItemIsMenu': const DBusBoolean(false),
-        'Menu': menuPath,
-      };
+    'Category': const DBusString('ApplicationStatus'),
+    'Id': const DBusString('iron-link'),
+    'Title': const DBusString('iron-link'),
+    'Status': const DBusString('Active'),
+    'WindowId': const DBusInt32(0),
+    'IconName': const DBusString(''),
+    'IconPixmap': _iconPixmap,
+    'OverlayIconName': const DBusString(''),
+    'AttentionIconName': const DBusString(''),
+    'AttentionMovieName': const DBusString(''),
+    'ToolTip': _tooltipValue(),
+    'ItemIsMenu': const DBusBoolean(false),
+    'Menu': menuPath,
+  };
 
   @override
   Future<DBusMethodResponse> getProperty(String interface, String name) async {
@@ -89,48 +88,76 @@ class StatusNotifierItem extends DBusObject {
 
   @override
   List<DBusIntrospectInterface> introspect() {
-    DBusIntrospectArgument inArg(String sig, String name) => DBusIntrospectArgument(
-        DBusSignature(sig), DBusArgumentDirection.in_, name: name);
-    DBusIntrospectProperty prop(String name, String sig) => DBusIntrospectProperty(
-        name, DBusSignature(sig), access: DBusPropertyAccess.read);
-    DBusIntrospectSignal sig(String name, [List<DBusIntrospectArgument> args = const []]) =>
-        DBusIntrospectSignal(name, args: args);
+    DBusIntrospectArgument inArg(String sig, String name) =>
+        DBusIntrospectArgument(
+          DBusSignature(sig),
+          DBusArgumentDirection.in_,
+          name: name,
+        );
+    DBusIntrospectProperty prop(String name, String sig) =>
+        DBusIntrospectProperty(
+          name,
+          DBusSignature(sig),
+          access: DBusPropertyAccess.read,
+        );
+    DBusIntrospectSignal sig(
+      String name, [
+      List<DBusIntrospectArgument> args = const [],
+    ]) => DBusIntrospectSignal(name, args: args);
     return [
-      DBusIntrospectInterface(_interface, methods: [
-        DBusIntrospectMethod('ContextMenu', args: [inArg('i', 'x'), inArg('i', 'y')]),
-        DBusIntrospectMethod('Activate', args: [inArg('i', 'x'), inArg('i', 'y')]),
-        DBusIntrospectMethod('SecondaryActivate',
-            args: [inArg('i', 'x'), inArg('i', 'y')]),
-        DBusIntrospectMethod('Scroll',
-            args: [inArg('i', 'delta'), inArg('s', 'orientation')]),
-      ], signals: [
-        sig('NewTitle'),
-        sig('NewIcon'),
-        sig('NewAttentionIcon'),
-        sig('NewOverlayIcon'),
-        sig('NewToolTip'),
-        sig('NewStatus', [
-          DBusIntrospectArgument(
-              DBusSignature('s'), DBusArgumentDirection.out, name: 'status'),
-        ]),
-      ], properties: [
-        prop('Category', 's'),
-        prop('Id', 's'),
-        prop('Title', 's'),
-        prop('Status', 's'),
-        prop('WindowId', 'i'),
-        prop('IconName', 's'),
-        prop('IconPixmap', 'a(iiay)'),
-        prop('OverlayIconName', 's'),
-        prop('OverlayIconPixmap', 'a(iiay)'),
-        prop('AttentionIconName', 's'),
-        prop('AttentionIconPixmap', 'a(iiay)'),
-        prop('AttentionMovieName', 's'),
-        prop('ToolTip', '(sa(iiay)ss)'),
-        prop('ItemIsMenu', 'b'),
-        prop('IconThemePath', 's'),
-        prop('Menu', 'o'),
-      ]),
+      DBusIntrospectInterface(
+        _interface,
+        methods: [
+          DBusIntrospectMethod(
+            'ContextMenu',
+            args: [inArg('i', 'x'), inArg('i', 'y')],
+          ),
+          DBusIntrospectMethod(
+            'Activate',
+            args: [inArg('i', 'x'), inArg('i', 'y')],
+          ),
+          DBusIntrospectMethod(
+            'SecondaryActivate',
+            args: [inArg('i', 'x'), inArg('i', 'y')],
+          ),
+          DBusIntrospectMethod(
+            'Scroll',
+            args: [inArg('i', 'delta'), inArg('s', 'orientation')],
+          ),
+        ],
+        signals: [
+          sig('NewTitle'),
+          sig('NewIcon'),
+          sig('NewAttentionIcon'),
+          sig('NewOverlayIcon'),
+          sig('NewToolTip'),
+          sig('NewStatus', [
+            DBusIntrospectArgument(
+              DBusSignature('s'),
+              DBusArgumentDirection.out,
+              name: 'status',
+            ),
+          ]),
+        ],
+        properties: [
+          prop('Category', 's'),
+          prop('Id', 's'),
+          prop('Title', 's'),
+          prop('Status', 's'),
+          prop('WindowId', 'i'),
+          prop('IconName', 's'),
+          prop('IconPixmap', 'a(iiay)'),
+          prop('OverlayIconName', 's'),
+          prop('OverlayIconPixmap', 'a(iiay)'),
+          prop('AttentionIconName', 's'),
+          prop('AttentionIconPixmap', 'a(iiay)'),
+          prop('AttentionMovieName', 's'),
+          prop('ToolTip', '(sa(iiay)ss)'),
+          prop('ItemIsMenu', 'b'),
+          prop('IconThemePath', 's'),
+          prop('Menu', 'o'),
+        ],
+      ),
     ];
   }
 

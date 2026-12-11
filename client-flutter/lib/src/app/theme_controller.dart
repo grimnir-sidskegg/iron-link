@@ -17,7 +17,12 @@ import '../ipc/endpoint.dart';
 import '../ui/theme/app_theme.dart';
 
 class ThemeController extends ChangeNotifier {
-  ThemeController._(this._store, this._familyId, this._mode, this._reduceMotion);
+  ThemeController._(
+    this._store,
+    this._familyId,
+    this._mode,
+    this._reduceMotion,
+  );
 
   final _ThemeStore _store;
   String _familyId;
@@ -44,11 +49,11 @@ class ThemeController extends ChangeNotifier {
   ThemeData get themeData => _family.variant(_resolvedBrightness());
 
   Brightness _resolvedBrightness() => switch (_mode) {
-        ThemeMode.light => Brightness.light,
-        ThemeMode.dark => Brightness.dark,
-        ThemeMode.system =>
-          WidgetsBinding.instance.platformDispatcher.platformBrightness,
-      };
+    ThemeMode.light => Brightness.light,
+    ThemeMode.dark => Brightness.dark,
+    ThemeMode.system =>
+      WidgetsBinding.instance.platformDispatcher.platformBrightness,
+  };
 
   /// Whether the user asked to suppress the looping ambient animations (the
   /// pipeline thread/dot, the power-orb pulse/breathe). State transitions still
@@ -108,16 +113,16 @@ class ThemeController extends ChangeNotifier {
 }
 
 ThemeMode _modeFromString(String? s) => switch (s) {
-      'light' => ThemeMode.light,
-      'system' => ThemeMode.system,
-      _ => ThemeMode.dark,
-    };
+  'light' => ThemeMode.light,
+  'system' => ThemeMode.system,
+  _ => ThemeMode.dark,
+};
 
 String _modeToString(ThemeMode m) => switch (m) {
-      ThemeMode.light => 'light',
-      ThemeMode.system => 'system',
-      ThemeMode.dark => 'dark',
-    };
+  ThemeMode.light => 'light',
+  ThemeMode.system => 'system',
+  ThemeMode.dark => 'dark',
+};
 
 /// The persisted appearance preferences. [legacyTheme] carries the pre-pairing
 /// `theme` id (migrated on load) when the new [family]/[mode] keys are absent.
@@ -158,11 +163,13 @@ class _ThemeStore {
     try {
       final f = _file();
       await f.parent.create(recursive: true);
-      await f.writeAsString(jsonEncode({
-        'family': family,
-        'mode': _modeToString(mode),
-        'reduceMotion': reduceMotion,
-      }));
+      await f.writeAsString(
+        jsonEncode({
+          'family': family,
+          'mode': _modeToString(mode),
+          'reduceMotion': reduceMotion,
+        }),
+      );
     } catch (_) {
       // Best-effort: the selection still applies in-memory for this run.
     }

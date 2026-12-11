@@ -25,11 +25,14 @@ const _config = <String, Object?>{
 };
 
 void main() {
-  testWidgets('flattens the config to labelled rows, nested fields included',
-      (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(body: NodeDetailsDialog(config: _config)),
-    ));
+  testWidgets('flattens the config to labelled rows, nested fields included', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: NodeDetailsDialog(config: _config)),
+      ),
+    );
 
     // Title is the node name; protocol is surfaced up front.
     expect(find.text('Tokyo'), findsWidgets);
@@ -49,11 +52,14 @@ void main() {
     expect(find.text('Close'), findsOneWidget);
   });
 
-  testWidgets('an empty config shows a placeholder, not a crash',
-      (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(body: NodeDetailsDialog(config: {})),
-    ));
+  testWidgets('an empty config shows a placeholder, not a crash', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: NodeDetailsDialog(config: {})),
+      ),
+    );
     expect(find.text('No fields to show.'), findsOneWidget);
   });
 }

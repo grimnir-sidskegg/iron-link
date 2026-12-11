@@ -35,8 +35,10 @@ class UpdateLaunchError implements Exception {
 /// back — the checks here are a sanity net (absolute, `.exe`, exists), not a
 /// re-verification: the daemon just hashed the file, which lives in a
 /// directory only it writes.
-Future<void> launchUpdateInstaller(String setupPath,
-    {ProcessSpawner spawn = Process.start}) async {
+Future<void> launchUpdateInstaller(
+  String setupPath, {
+  ProcessSpawner spawn = Process.start,
+}) async {
   final file = File(setupPath);
   if (setupPath.isEmpty || !file.isAbsolute) {
     throw UpdateLaunchError('installer path is not absolute: "$setupPath"');
@@ -48,8 +50,11 @@ Future<void> launchUpdateInstaller(String setupPath,
     throw UpdateLaunchError('installer not found: "$setupPath"');
   }
   try {
-    await spawn(setupPath, updateInstallerArgs,
-        mode: ProcessStartMode.detached);
+    await spawn(
+      setupPath,
+      updateInstallerArgs,
+      mode: ProcessStartMode.detached,
+    );
   } on ProcessException catch (e) {
     throw UpdateLaunchError('cannot start the installer: ${e.message}');
   }

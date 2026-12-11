@@ -125,8 +125,10 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
                       Icon(Icons.error_outline, size: 18, color: t.danger),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(draft.error!,
-                            style: TextStyle(color: t.danger)),
+                        child: Text(
+                          draft.error!,
+                          style: TextStyle(color: t.danger),
+                        ),
                       ),
                     ],
                   ),
@@ -136,21 +138,23 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
               constraints: const BoxConstraints(maxWidth: 360),
               child: TextFormField(
                 initialValue: draft.name,
-                decoration:
-                    const InputDecoration(isDense: true, labelText: 'Name'),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  labelText: 'Name',
+                ),
                 onChanged: (v) => draft.name = v,
               ),
             ),
             const SizedBox(height: 20),
-            Text('Rules (${draft.rules.length})',
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              'Rules (${draft.rules.length})',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 2),
             Text(
               'Each rule routes traffic matching ALL its conditions to its '
               'target; rules apply top-down — drag ⠿ to reorder.',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
+              style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: t.dim),
             ),
             const SizedBox(height: 8),
@@ -167,8 +171,10 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
               child: Row(
                 children: [
-                  Text('Everything else',
-                      style: Theme.of(context).textTheme.titleSmall),
+                  Text(
+                    'Everything else',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
                   const SizedBox(width: 10),
                   Icon(Icons.arrow_forward, size: 16, color: t.dim),
                   const SizedBox(width: 10),
@@ -181,10 +187,14 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
               onTap: () => setState(() => _ruleSetsOpen = !_ruleSetsOpen),
               child: Row(
                 children: [
-                  Text('Rule-sets (${draft.ruleSets.length})',
-                      style: Theme.of(context).textTheme.titleMedium),
-                  Icon(_ruleSetsOpen ? Icons.expand_less : Icons.expand_more,
-                      color: t.dim),
+                  Text(
+                    'Rule-sets (${draft.ruleSets.length})',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Icon(
+                    _ruleSetsOpen ? Icons.expand_less : Icons.expand_more,
+                    color: t.dim,
+                  ),
                 ],
               ),
             ),
@@ -200,9 +210,7 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
             ],
           ],
         ),
-        children: [
-          for (var i = 0; i < draft.rules.length; i++) _ruleItem(i),
-        ],
+        children: [for (var i = 0; i < draft.rules.length; i++) _ruleItem(i)],
       ),
     );
   }
@@ -216,86 +224,97 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
     return Padding(
       key: ObjectKey(rule),
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Builder(builder: (itemContext) {
-        if (identical(rule, _reveal)) {
-          _reveal = null;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!itemContext.mounted) return;
-            Scrollable.ensureVisible(itemContext,
+      child: Builder(
+        builder: (itemContext) {
+          if (identical(rule, _reveal)) {
+            _reveal = null;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!itemContext.mounted) return;
+              Scrollable.ensureVisible(
+                itemContext,
                 duration: const Duration(milliseconds: 200),
-                alignmentPolicy:
-                    ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-          });
-        }
-        return IronCard(
-          radius: 12,
-          padding: EdgeInsets.zero,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(
-                    () => open ? _expanded.remove(rule) : _expanded.add(rule)),
-                child: Row(
-                  children: [
-                    ReorderableDragStartListener(
-                      index: i,
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.grab,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 10, 4, 10),
-                          child: Icon(Icons.drag_indicator,
-                              size: 18, color: t.faint),
+                alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+              );
+            });
+          }
+          return IronCard(
+            radius: 12,
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(
+                    () => open ? _expanded.remove(rule) : _expanded.add(rule),
+                  ),
+                  child: Row(
+                    children: [
+                      ReorderableDragStartListener(
+                        index: i,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.grab,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 10, 4, 10),
+                            child: Icon(
+                              Icons.drag_indicator,
+                              size: 18,
+                              color: t.faint,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    SizedBox(
-                      width: 28,
-                      child: Text('${i + 1}',
-                          style: context.mono(12.5, color: t.dim)),
-                    ),
-                    Expanded(child: RuleSummary(rule)),
-                    const SizedBox(width: 8),
-                    if (rule is FlatRule)
-                      _targetPill(rule.target, editable: open),
-                    const SizedBox(width: 4),
-                    Icon(open ? Icons.expand_less : Icons.expand_more,
-                        color: t.dim),
-                    IconButton(
-                      tooltip: 'Remove rule',
-                      iconSize: 18,
-                      color: t.dim,
-                      onPressed: () => setState(() {
-                        _draft.rules.remove(rule);
-                        _expanded.remove(rule);
-                      }),
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                  ],
+                      SizedBox(
+                        width: 28,
+                        child: Text(
+                          '${i + 1}',
+                          style: context.mono(12.5, color: t.dim),
+                        ),
+                      ),
+                      Expanded(child: RuleSummary(rule)),
+                      const SizedBox(width: 8),
+                      if (rule is FlatRule)
+                        _targetPill(rule.target, editable: open),
+                      const SizedBox(width: 4),
+                      Icon(
+                        open ? Icons.expand_less : Icons.expand_more,
+                        color: t.dim,
+                      ),
+                      IconButton(
+                        tooltip: 'Remove rule',
+                        iconSize: 18,
+                        color: t.dim,
+                        onPressed: () => setState(() {
+                          _draft.rules.remove(rule);
+                          _expanded.remove(rule);
+                        }),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (open)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
-                  child: switch (rule) {
-                    final FlatRule r => Column(
+                if (open)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
+                    child: switch (rule) {
+                      final FlatRule r => Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           for (final cond in r.conds) _condRow(r, cond),
                           _addConditionMenu(r),
                         ],
                       ),
-                    OpaqueRule(:final raw) => SelectableText(
+                      OpaqueRule(:final raw) => SelectableText(
                         const JsonEncoder.withIndent('  ').convert(raw),
                         style: context.mono(12, color: t.text),
                       ),
-                  },
-                ),
-            ],
-          ),
-        );
-      }),
+                    },
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -316,53 +335,54 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
       ...widget.schema.targets,
     ];
     return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 240),
-        child: PopupMenuButton<(String, String?)>(
-          tooltip: 'Change target',
-          onSelected: (v) => setState(() {
-            target.kind = v.$1;
-            target.node = v.$2;
-          }),
-          itemBuilder: (context) => [
-            for (final k in kinds)
-              if (k != nodeToken)
-                PopupMenuItem(
-                    value: (k, null), child: IronTag(k, color: color(k)))
-              else ...[
-                PopupMenuItem(
-                  enabled: false,
-                  height: 28,
-                  child: Text(
-                      widget.nodes.isEmpty
-                          ? '$nodeToken (no nodes)'
-                          : nodeToken,
-                      style: context.mono(11.5, color: t.faint)),
+      constraints: const BoxConstraints(maxWidth: 240),
+      child: PopupMenuButton<(String, String?)>(
+        tooltip: 'Change target',
+        onSelected: (v) => setState(() {
+          target.kind = v.$1;
+          target.node = v.$2;
+        }),
+        itemBuilder: (context) => [
+          for (final k in kinds)
+            if (k != nodeToken)
+              PopupMenuItem(
+                value: (k, null),
+                child: IronTag(k, color: color(k)),
+              )
+            else ...[
+              PopupMenuItem(
+                enabled: false,
+                height: 28,
+                child: Text(
+                  widget.nodes.isEmpty ? '$nodeToken (no nodes)' : nodeToken,
+                  style: context.mono(11.5, color: t.faint),
                 ),
-                for (final n in widget.nodes)
-                  PopupMenuItem(
-                    value: (nodeToken, n.id),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                            child: IronTag(n.name, color: color(nodeToken))),
-                        if (n.isGroup) ...[
-                          const SizedBox(width: 6),
-                          const IronKindChip('auto', accent: true),
-                        ],
+              ),
+              for (final n in widget.nodes)
+                PopupMenuItem(
+                  value: (nodeToken, n.id),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: IronTag(n.name, color: color(nodeToken))),
+                      if (n.isGroup) ...[
+                        const SizedBox(width: 6),
+                        const IronKindChip('auto', accent: true),
                       ],
-                    ),
+                    ],
                   ),
-              ],
-          ],
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(child: pill),
-              Icon(Icons.arrow_drop_down, size: 18, color: t.dim),
+                ),
             ],
-          ),
-        ));
+        ],
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: pill),
+            Icon(Icons.arrow_drop_down, size: 18, color: t.dim),
+          ],
+        ),
+      ),
+    );
   }
 
   // No `supported` check here on purpose: an existing condition renders even
@@ -370,29 +390,32 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
   // filters.
   Widget _condRow(FlatRule rule, CondDraft cond) {
     final t = context.iron;
-    final browsable = widget.pickFile != null &&
+    final browsable =
+        widget.pickFile != null &&
         (cond.key == 'process_path' || cond.key == 'process_name');
     final input = switch (cond.kind) {
       'bool' => Checkbox(
-          value: cond.boolValue,
-          onChanged: (v) => setState(() => cond.boolValue = v ?? false),
-        ),
+        value: cond.boolValue,
+        onChanged: (v) => setState(() => cond.boolValue = v ?? false),
+      ),
       'string' || 'number' => ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 220),
-          child: TextFormField(
-            initialValue: cond.value,
-            decoration:
-                InputDecoration(isDense: true, hintText: _hintFor(cond.key)),
-            onChanged: (v) => setState(() => cond.value = v),
+        constraints: const BoxConstraints(maxWidth: 220),
+        child: TextFormField(
+          initialValue: cond.value,
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: _hintFor(cond.key),
           ),
+          onChanged: (v) => setState(() => cond.value = v),
         ),
+      ),
       // Array kinds ("strings" / "ports" / "numbers" / unknown).
       _ => _ChipsInput(
-          cond: cond,
-          hint: _hintFor(cond.key),
-          onChanged: () => setState(() {}),
-          onBrowse: browsable ? () => _browse(cond) : null,
-        ),
+        cond: cond,
+        hint: _hintFor(cond.key),
+        onChanged: () => setState(() {}),
+        onBrowse: browsable ? () => _browse(cond) : null,
+      ),
     };
     return Padding(
       key: ObjectKey(cond),
@@ -401,9 +424,11 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
         children: [
           SizedBox(
             width: _keyWidth,
-            child: Text(cond.key,
-                overflow: TextOverflow.ellipsis,
-                style: context.mono(12, color: t.dim)),
+            child: Text(
+              cond.key,
+              overflow: TextOverflow.ellipsis,
+              style: context.mono(12, color: t.dim),
+            ),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -426,9 +451,11 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
   Future<void> _browse(CondDraft cond) async {
     final path = await widget.pickFile!();
     if (path == null || !mounted) return;
-    setState(() => cond.items.add(cond.key == 'process_name'
-        ? path.split(RegExp(r'[/\\]')).last
-        : path));
+    setState(
+      () => cond.items.add(
+        cond.key == 'process_name' ? path.split(RegExp(r'[/\\]')).last : path,
+      ),
+    );
   }
 
   String _hintFor(String key) {
@@ -451,7 +478,8 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
       enabled: available.isNotEmpty,
       tooltip: 'Add condition',
       onSelected: (spec) => setState(
-          () => rule.conds.add(CondDraft(key: spec.key, kind: spec.kind))),
+        () => rule.conds.add(CondDraft(key: spec.key, kind: spec.kind)),
+      ),
       itemBuilder: (context) => [
         for (final spec in available)
           PopupMenuItem(value: spec, child: Text(spec.key)),
@@ -485,8 +513,10 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
                   width: 160,
                   child: TextFormField(
                     initialValue: rs.tag,
-                    decoration:
-                        const InputDecoration(isDense: true, labelText: 'tag'),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'tag',
+                    ),
                     onChanged: (v) => rs.tag = v,
                   ),
                 ),
@@ -495,14 +525,16 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
                   child: TextFormField(
                     initialValue: rs.url,
                     decoration: const InputDecoration(
-                        isDense: true, labelText: 'url', hintText: 'https://…'),
+                      isDense: true,
+                      labelText: 'url',
+                      hintText: 'https://…',
+                    ),
                     onChanged: (v) => rs.url = v,
                   ),
                 ),
                 IconButton(
                   tooltip: 'Remove rule-set',
-                  onPressed: () =>
-                      setState(() => _draft.ruleSets.remove(rs)),
+                  onPressed: () => setState(() => _draft.ruleSets.remove(rs)),
                   icon: const Icon(Icons.delete_outline),
                 ),
               ],
@@ -521,7 +553,10 @@ class _RoutingEditorPageState extends State<RoutingEditorPage> {
                   child: TextFormField(
                     initialValue: rs.detour,
                     decoration: const InputDecoration(
-                        isDense: true, labelText: 'detour', hintText: 'none'),
+                      isDense: true,
+                      labelText: 'detour',
+                      hintText: 'none',
+                    ),
                     onChanged: (v) => rs.detour = v,
                   ),
                 ),
@@ -616,8 +651,11 @@ class _ChipsInputState extends State<_ChipsInput> {
         children: [
           for (var i = 0; i < items.length; i++)
             InputChip(
-              label: Text(items[i],
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              label: Text(
+                items[i],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               labelStyle: TextStyle(color: t.text, fontSize: 12.5),
               backgroundColor: t.raised,
               side: BorderSide(color: t.border),

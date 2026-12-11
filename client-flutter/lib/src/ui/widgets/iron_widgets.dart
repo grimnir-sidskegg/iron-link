@@ -65,8 +65,7 @@ class IronCard extends StatelessWidget {
           ? content
           : Material(
               type: MaterialType.transparency,
-              child: InkWell(
-                  onTap: onTap, borderRadius: radii, child: content),
+              child: InkWell(onTap: onTap, borderRadius: radii, child: content),
             ),
     );
   }
@@ -79,7 +78,11 @@ class IronDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Divider(
-      height: 1, thickness: 1, indent: indent, color: context.iron.border);
+    height: 1,
+    thickness: 1,
+    indent: indent,
+    color: context.iron.border,
+  );
 }
 
 /// A small status / action tag — a tinted pill of `colour@.14` filled, with the
@@ -115,7 +118,10 @@ class IronTag extends StatelessWidget {
       ),
     );
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: icon == null ? 10 : 8, vertical: 4),
+      padding: EdgeInsets.symmetric(
+        horizontal: icon == null ? 10 : 8,
+        vertical: 4,
+      ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(999),
@@ -150,7 +156,9 @@ class IronKindChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: accent ? t.accentSoft : t.raised,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: accent ? t.accent.withValues(alpha: 0.3) : t.border),
+        border: Border.all(
+          color: accent ? t.accent.withValues(alpha: 0.3) : t.border,
+        ),
       ),
       child: Text(
         label,
@@ -213,8 +221,12 @@ class IronEndNode extends StatelessWidget {
 /// A small rounded icon tile — the leading affordance on rule / check / list
 /// rows. Size 38, radius 11, filled `colour@.13`, icon in [color].
 class IronIconTile extends StatelessWidget {
-  const IronIconTile(this.icon,
-      {super.key, required this.color, this.size = 38});
+  const IronIconTile(
+    this.icon, {
+    super.key,
+    required this.color,
+    this.size = 38,
+  });
 
   final IconData icon;
   final Color color;
@@ -268,8 +280,10 @@ class IronSegmented<T> extends StatelessWidget {
               onTap: () => onChanged(value),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 7,
+                ),
                 decoration: BoxDecoration(
                   color: value == selected ? t.accentSoft : Colors.transparent,
                   borderRadius: BorderRadius.circular(999),
@@ -423,15 +437,24 @@ class IronSettingRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(title,
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w600)),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 if (subtitle != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
-                    child: Text(subtitle!,
-                        style: TextStyle(
-                            fontSize: 12, height: 1.35, color: t.dim)),
+                    child: Text(
+                      subtitle!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: t.dim,
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -470,14 +493,14 @@ class IronButton extends StatelessWidget {
     final fg = danger
         ? t.danger
         : accent
-            ? t.accentStrong
-            : t.text;
+        ? t.accentStrong
+        : t.text;
     final fill = accent || danger ? Colors.transparent : t.raised;
     final line = danger
         ? t.danger.withValues(alpha: 0.5)
         : accent
-            ? t.accent.withValues(alpha: 0.5)
-            : t.border;
+        ? t.accent.withValues(alpha: 0.5)
+        : t.border;
     final radii = BorderRadius.circular(11);
     return Opacity(
       opacity: enabled ? 1 : 0.45,
@@ -488,7 +511,9 @@ class IronButton extends StatelessWidget {
           borderRadius: radii,
           child: Container(
             padding: EdgeInsets.symmetric(
-                horizontal: icon == null ? 16 : 13, vertical: 9),
+              horizontal: icon == null ? 16 : 13,
+              vertical: 9,
+            ),
             decoration: BoxDecoration(
               color: fill,
               borderRadius: radii,
@@ -501,9 +526,14 @@ class IronButton extends StatelessWidget {
                   Icon(icon, size: 16, color: fg),
                   const SizedBox(width: 7),
                 ],
-                Text(label,
-                    style: TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w600, color: fg)),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                  ),
+                ),
               ],
             ),
           ),

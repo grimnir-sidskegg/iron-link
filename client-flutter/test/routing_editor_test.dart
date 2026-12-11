@@ -24,10 +24,9 @@ Map<String, Object?> readFixture(String relative) {
   return jsonDecode(body) as Map<String, Object?>;
 }
 
-RoutingSchema fixtureSchema() =>
-    (Response.fromJson(readFixture('responses/routing_schema.json'))
-            as RoutingSchemaResponse)
-        .routingSchema;
+RoutingSchema fixtureSchema() => (Response.fromJson(
+  readFixture('responses/routing_schema.json'),
+) as RoutingSchemaResponse).routingSchema;
 
 Map<String, Object?> fixtureDoc() =>
     readFixture('responses/routing_config.json')['routing_config']
@@ -62,11 +61,11 @@ RoutingDraft oneRuleDraft(List<CondDraft> conds) {
 
 /// A flat rule over one domain_suffix value.
 FlatRule suffixRule(String suffix, [String target = 'Direct']) => FlatRule(
-      target: RouteTarget(target),
-      conds: [
-        CondDraft(key: 'domain_suffix', kind: 'strings', items: [suffix]),
-      ],
-    );
+  target: RouteTarget(target),
+  conds: [
+    CondDraft(key: 'domain_suffix', kind: 'strings', items: [suffix]),
+  ],
+);
 
 /// The chip tests run on touch AND desktop platforms: only desktop unfocuses
 /// a text field on a tap outside it (the commit-on-focus-loss path).
@@ -86,7 +85,9 @@ Future<void> pumpExpanded(
 
 /// Taps Save on the already-pumped page and returns the saved document.
 Future<Map<String, Object?>?> tapSave(
-    WidgetTester tester, List<Map<String, Object?>> sink) async {
+  WidgetTester tester,
+  List<Map<String, Object?>> sink,
+) async {
   await tester.tap(find.text('Save'));
   await tester.pump();
   return sink.lastOrNull;
@@ -97,8 +98,9 @@ List<Object?> savedRules(Map<String, Object?>? doc) =>
     doc!['rules']! as List<Object?>;
 
 void main() {
-  testWidgets('rules render collapsed from the fixture document',
-      (tester) async {
+  testWidgets('rules render collapsed from the fixture document', (
+    tester,
+  ) async {
     final draft = RoutingDraft.fromValue(fixtureDoc(), fixtureSchema());
     await tester.pumpWidget(harness(draft));
 
@@ -115,8 +117,9 @@ void main() {
     expect(find.text('Add condition'), findsNothing);
   });
 
-  testWidgets('a click expands a rule into its form and collapses it again',
-      (tester) async {
+  testWidgets('a click expands a rule into its form and collapses it again', (
+    tester,
+  ) async {
     final draft = RoutingDraft.fromValue(fixtureDoc(), fixtureSchema());
     await tester.pumpWidget(harness(draft));
 
@@ -130,8 +133,9 @@ void main() {
     expect(find.byType(InputChip), findsNothing);
   });
 
-  testWidgets('a logical rule shows the preserved label and its JSON',
-      (tester) async {
+  testWidgets('a logical rule shows the preserved label and its JSON', (
+    tester,
+  ) async {
     final doc = <String, Object?>{
       'name': 'advanced',
       'rule_sets': <Object?>[],
@@ -150,8 +154,9 @@ void main() {
       ],
       'default_target': 'Direct',
     };
-    await tester
-        .pumpWidget(harness(RoutingDraft.fromValue(doc, fixtureSchema())));
+    await tester.pumpWidget(
+      harness(RoutingDraft.fromValue(doc, fixtureSchema())),
+    );
 
     expect(find.textContaining('logical / advanced rule'), findsOneWidget);
     // No target pill for the opaque rule — only the default's.
@@ -162,8 +167,9 @@ void main() {
     expect(find.textContaining('"mode": "or"'), findsOneWidget);
   });
 
-  testWidgets('an unsupported existing condition still renders',
-      (tester) async {
+  testWidgets('an unsupported existing condition still renders', (
+    tester,
+  ) async {
     // wifi_ssid is in the fixture schema with supported=false: an existing
     // value renders as a row, but the add menu must not offer it.
     final doc = <String, Object?>{
@@ -185,24 +191,36 @@ void main() {
 
     await tester.tap(find.text('Add condition'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(PopupMenuItem<ConditionSpec>, 'domain'),
-        findsOneWidget);
+    expect(
+      find.widgetWithText(PopupMenuItem<ConditionSpec>, 'domain'),
+      findsOneWidget,
+    );
     // Unsupported on this platform → filtered.
-    expect(find.widgetWithText(PopupMenuItem<ConditionSpec>, 'wifi_ssid'),
-        findsNothing);
+    expect(
+      find.widgetWithText(PopupMenuItem<ConditionSpec>, 'wifi_ssid'),
+      findsNothing,
+    );
     // Already present on the rule → filtered.
-    expect(find.widgetWithText(PopupMenuItem<ConditionSpec>, 'domain_keyword'),
-        findsNothing);
+    expect(
+      find.widgetWithText(PopupMenuItem<ConditionSpec>, 'domain_keyword'),
+      findsNothing,
+    );
   });
 
-  testWidgets('save with an empty name shows the validation error',
-      (tester) async {
+  testWidgets('save with an empty name shows the validation error', (
+    tester,
+  ) async {
     final draft = RoutingDraft.empty()..name = '';
     var saveCalled = false;
-    await tester.pumpWidget(harness(draft, onSave: (_) async {
-      saveCalled = true;
-      return true;
-    }));
+    await tester.pumpWidget(
+      harness(
+        draft,
+        onSave: (_) async {
+          saveCalled = true;
+          return true;
+        },
+      ),
+    );
 
     await tester.tap(find.text('Save'));
     await tester.pump();
@@ -210,16 +228,24 @@ void main() {
     expect(saveCalled, isFalse);
   });
 
-  testWidgets('dragging a rule by its handle reorders the saved rules',
-      (tester) async {
+  testWidgets('dragging a rule by its handle reorders the saved rules', (
+    tester,
+  ) async {
     final draft = RoutingDraft.empty()..name = 'order';
-    draft.rules.addAll(
-        [suffixRule('.a.example.com'), suffixRule('.b.example.com')]);
+    draft.rules.addAll([
+      suffixRule('.a.example.com'),
+      suffixRule('.b.example.com'),
+    ]);
     final sink = <Map<String, Object?>>[];
-    await tester.pumpWidget(harness(draft, onSave: (d) async {
-      sink.add(d);
-      return false;
-    }));
+    await tester.pumpWidget(
+      harness(
+        draft,
+        onSave: (d) async {
+          sink.add(d);
+          return false;
+        },
+      ),
+    );
 
     final handle = find.byIcon(Icons.drag_indicator).first;
     final drag = await tester.startGesture(tester.getCenter(handle));
@@ -232,21 +258,29 @@ void main() {
     await tester.pumpAndSettle();
 
     final rules = savedRules(await tapSave(tester, sink));
-    expect([for (final r in rules) (r! as Map)['domain_suffix']], [
-      ['.b.example.com'],
-      ['.a.example.com'],
-    ]);
-    // Numbers follow the order: rule 1 now summarises the moved-up rule.
-    final first =
-        find.ancestor(of: find.text('1'), matching: find.byType(Row)).first;
     expect(
-        find.descendant(
-            of: first, matching: find.text('domain_suffix .b.example.com')),
-        findsOneWidget);
+      [for (final r in rules) (r! as Map)['domain_suffix']],
+      [
+        ['.b.example.com'],
+        ['.a.example.com'],
+      ],
+    );
+    // Numbers follow the order: rule 1 now summarises the moved-up rule.
+    final first = find
+        .ancestor(of: find.text('1'), matching: find.byType(Row))
+        .first;
+    expect(
+      find.descendant(
+        of: first,
+        matching: find.text('domain_suffix .b.example.com'),
+      ),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('Add rule appends an expanded rule and scrolls it into view',
-      (tester) async {
+  testWidgets('Add rule appends an expanded rule and scrolls it into view', (
+    tester,
+  ) async {
     final draft = RoutingDraft.empty()..name = 'many';
     for (var i = 0; i < 12; i++) {
       draft.rules.add(suffixRule('.r$i.example.com'));
@@ -255,10 +289,15 @@ void main() {
 
     // The footer is built lazily: scroll until it is, then park the button
     // at the viewport's bottom edge so the new rule lands below the fold.
-    await tester.scrollUntilVisible(find.text('Add rule'), 200,
-        scrollable: find.byType(Scrollable).first);
-    await Scrollable.ensureVisible(tester.element(find.text('Add rule')),
-        alignment: 1);
+    await tester.scrollUntilVisible(
+      find.text('Add rule'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Add rule')),
+      alignment: 1,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add rule'));
     await tester.pumpAndSettle();
@@ -270,8 +309,9 @@ void main() {
     expect(find.text('13').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('Enter commits a chip, tapping a chip edits it, × removes it',
-      (tester) async {
+  testWidgets('Enter commits a chip, tapping a chip edits it, × removes it', (
+    tester,
+  ) async {
     final draft = oneRuleDraft([
       CondDraft(key: 'process_name', kind: 'strings', items: ['firefox']),
     ]);
@@ -292,8 +332,9 @@ void main() {
     expect(cond.items, ['my browser']);
     expect(cond.pending, 'firefox');
     expect(
-        tester.widget<TextField>(find.byType(TextField).last).controller!.text,
-        'firefox');
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+      'firefox',
+    );
 
     await tester.tap(find.byTooltip('Remove value'));
     await tester.pump();
@@ -301,17 +342,25 @@ void main() {
     expect(find.byType(InputChip), findsNothing);
   }, variant: chipPlatforms);
 
-  testWidgets('re-editing chips without changes keeps the saved order',
-      (tester) async {
+  testWidgets('re-editing chips without changes keeps the saved order', (
+    tester,
+  ) async {
     final draft = oneRuleDraft([
       CondDraft(
-          key: 'domain_suffix', kind: 'strings', items: ['.a', '.b', '.c']),
+        key: 'domain_suffix',
+        kind: 'strings',
+        items: ['.a', '.b', '.c'],
+      ),
     ]);
     final sink = <Map<String, Object?>>[];
-    await pumpExpanded(tester, draft, onSave: (d) async {
-      sink.add(d);
-      return false;
-    });
+    await pumpExpanded(
+      tester,
+      draft,
+      onSave: (d) async {
+        sink.add(d);
+        return false;
+      },
+    );
 
     // Edit the last chip, then switch to the first: the last goes back in
     // place; the first is saved from the input, also in place.
@@ -323,17 +372,25 @@ void main() {
     expect((rules.single! as Map)['domain_suffix'], ['.a', '.b', '.c']);
   }, variant: chipPlatforms);
 
-  testWidgets('removing a middle chip keeps the others and the typed input',
-      (tester) async {
+  testWidgets('removing a middle chip keeps the others and the typed input', (
+    tester,
+  ) async {
     final draft = oneRuleDraft([
       CondDraft(
-          key: 'domain_suffix', kind: 'strings', items: ['.a', '.b', '.c']),
+        key: 'domain_suffix',
+        kind: 'strings',
+        items: ['.a', '.b', '.c'],
+      ),
     ]);
     final sink = <Map<String, Object?>>[];
-    await pumpExpanded(tester, draft, onSave: (d) async {
-      sink.add(d);
-      return false;
-    });
+    await pumpExpanded(
+      tester,
+      draft,
+      onSave: (d) async {
+        sink.add(d);
+        return false;
+      },
+    );
     final cond = (draft.rules.single as FlatRule).conds.single;
 
     await tester.enterText(find.byType(TextField).last, '.d');
@@ -342,14 +399,16 @@ void main() {
     await tester.pump();
     expect(cond.items, ['.a', '.c']);
     expect(
-        tester.widget<TextField>(find.byType(TextField).last).controller!.text,
-        '.d');
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+      '.d',
+    );
     final rules = savedRules(await tapSave(tester, sink));
     expect((rules.single! as Map)['domain_suffix'], ['.a', '.c', '.d']);
   }, variant: chipPlatforms);
 
-  testWidgets('on desktop a tap outside the input commits it as a chip',
-      (tester) async {
+  testWidgets('on desktop a tap outside the input commits it as a chip', (
+    tester,
+  ) async {
     final draft = oneRuleDraft([
       CondDraft(key: 'process_name', kind: 'strings', items: ['firefox']),
     ]);
@@ -370,10 +429,14 @@ void main() {
       CondDraft(key: 'process_name', kind: 'strings', items: ['firefox']),
     ]);
     final sink = <Map<String, Object?>>[];
-    await pumpExpanded(tester, draft, onSave: (d) async {
-      sink.add(d);
-      return false;
-    });
+    await pumpExpanded(
+      tester,
+      draft,
+      onSave: (d) async {
+        sink.add(d);
+        return false;
+      },
+    );
 
     await tester.enterText(find.byType(TextField).last, 'zen');
     await tester.pump();
@@ -381,49 +444,65 @@ void main() {
     expect((rules.single! as Map)['process_name'], ['firefox', 'zen']);
   }, variant: chipPlatforms);
 
-  testWidgets('a long chip value ellipsizes; tapping it edits the full value',
-      (tester) async {
+  testWidgets('a long chip value ellipsizes; tapping it edits the full value', (
+    tester,
+  ) async {
     tester.view
       ..physicalSize = const Size(640, 800)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final path = 'C:\\Program Files\\${'Deeply Nested Folder\\' * 5}app.exe';
-    await pumpExpanded(tester, oneRuleDraft([
-      CondDraft(key: 'process_path', kind: 'strings', items: [path]),
-    ]));
+    await pumpExpanded(
+      tester,
+      oneRuleDraft([
+        CondDraft(key: 'process_path', kind: 'strings', items: [path]),
+      ]),
+    );
 
     // One ellipsized line inside the chip — not a wrapped label the chip
     // silently cuts mid-glyph.
     final label = tester.renderObject<RenderParagraph>(find.text(path));
     expect(label.maxLines, 1);
     expect(label.didExceedMaxLines, isTrue);
-    expect(tester.getSize(find.text(path)).width,
-        lessThanOrEqualTo(tester.getSize(find.byType(InputChip)).width));
+    expect(
+      tester.getSize(find.text(path)).width,
+      lessThanOrEqualTo(tester.getSize(find.byType(InputChip)).width),
+    );
 
     await tester.tap(find.byType(InputChip));
     await tester.pump();
     expect(
-        tester.widget<TextField>(find.byType(TextField).last).controller!.text,
-        path);
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+      path,
+    );
   });
 
-  testWidgets('a long node name ellipsizes instead of overflowing',
-      (tester) async {
+  testWidgets('a long node name ellipsizes instead of overflowing', (
+    tester,
+  ) async {
     tester.view
       ..physicalSize = const Size(640, 800)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final long = 'Very long node name ' * 4; // ~80 chars
     final draft = RoutingDraft.empty()..name = 'long';
-    draft.rules.add(FlatRule(
+    draft.rules.add(
+      FlatRule(
         target: RouteTarget(nodeToken, node: 'n1'),
         conds: [
           CondDraft(key: 'domain_suffix', kind: 'strings', items: ['.x']),
-        ]));
-    await tester.pumpWidget(harness(draft, nodes: [
-      (id: 'n1', name: long, isGroup: false),
-      (id: 'g1', name: long, isGroup: true),
-    ]));
+        ],
+      ),
+    );
+    await tester.pumpWidget(
+      harness(
+        draft,
+        nodes: [
+          (id: 'n1', name: long, isGroup: false),
+          (id: 'g1', name: long, isGroup: true),
+        ],
+      ),
+    );
 
     // Collapsed, expanded (the pill becomes the picker), and the open menu:
     // any RenderFlex overflow would fail the test as a FlutterError.
@@ -447,8 +526,7 @@ void main() {
       CondDraft(key: 'process_path', kind: 'strings'),
       CondDraft(key: 'domain_suffix', kind: 'strings', items: ['.x.com']),
     ]);
-    await pumpExpanded(tester, draft,
-        pickFile: () async => '/usr/bin/firefox');
+    await pumpExpanded(tester, draft, pickFile: () async => '/usr/bin/firefox');
 
     // Only the two process_* conditions offer browsing.
     expect(find.byTooltip('Browse…'), findsNWidgets(2));
@@ -465,10 +543,13 @@ void main() {
     expect(conds[1].items, ['/usr/bin/firefox']);
   });
 
-  testWidgets('without an injected picker there are no browse buttons',
-      (tester) async {
-    await pumpExpanded(tester,
-        oneRuleDraft([CondDraft(key: 'process_path', kind: 'strings')]));
+  testWidgets('without an injected picker there are no browse buttons', (
+    tester,
+  ) async {
+    await pumpExpanded(
+      tester,
+      oneRuleDraft([CondDraft(key: 'process_path', kind: 'strings')]),
+    );
     expect(find.byTooltip('Browse…'), findsNothing);
   });
 
@@ -477,10 +558,14 @@ void main() {
     final draft = RoutingDraft.empty()..name = 'pin';
     draft.rules.add(suffixRule('.x.example.com', 'Block'));
     final sink = <Map<String, Object?>>[];
-    await pumpExpanded(tester, draft, onSave: (d) async {
-      sink.add(d);
-      return false;
-    });
+    await pumpExpanded(
+      tester,
+      draft,
+      onSave: (d) async {
+        sink.add(d);
+        return false;
+      },
+    );
     expect(find.widgetWithText(IronTag, 'Block'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Change target').first);
@@ -499,21 +584,31 @@ void main() {
     expect((rules.single! as Map)['target'], {'Node': 'g1'});
   });
 
-  testWidgets('a pure open then save round-trips the document unchanged',
-      (tester) async {
+  testWidgets('a pure open then save round-trips the document unchanged', (
+    tester,
+  ) async {
     final doc = fixtureDoc();
     final draft = RoutingDraft.fromValue(doc, fixtureSchema());
     final sink = <Map<String, Object?>>[];
-    await tester.pumpWidget(harness(draft, onSave: (d) async {
-      sink.add(d);
-      return false;
-    }));
+    await tester.pumpWidget(
+      harness(
+        draft,
+        onSave: (d) async {
+          sink.add(d);
+          return false;
+        },
+      ),
+    );
 
     final saved = await tapSave(tester, sink);
     expect(saved, isNotNull);
-    expect(const DeepCollectionEquality().equals(saved, doc), isTrue,
-        reason: 'saved    ${jsonEncode(saved)}\n'
-            'expected ${jsonEncode(doc)}');
+    expect(
+      const DeepCollectionEquality().equals(saved, doc),
+      isTrue,
+      reason:
+          'saved    ${jsonEncode(saved)}\n'
+          'expected ${jsonEncode(doc)}',
+    );
     expect(draft.error, isNull);
   });
 }

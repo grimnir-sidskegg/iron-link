@@ -46,12 +46,16 @@ class RouteTargetPill extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 240),
       child: target is RouteTarget
-          ? IronTag(routeTargetLabel(target, nodes),
-              color: routeTargetColor(context, target.kind))
-          : Text('advanced action target (preserved)',
+          ? IronTag(
+              routeTargetLabel(target, nodes),
+              color: routeTargetColor(context, target.kind),
+            )
+          : Text(
+              'advanced action target (preserved)',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: context.iron.dim)),
+              style: TextStyle(color: context.iron.dim),
+            ),
     );
   }
 }
@@ -78,11 +82,26 @@ class RuleSummary extends StatelessWidget {
     final spans = <InlineSpan>[];
     void add(String key, String value) {
       if (spans.isNotEmpty) {
-        spans.add(TextSpan(text: '  ·  ', style: TextStyle(color: t.faint)));
+        spans.add(
+          TextSpan(
+            text: '  ·  ',
+            style: TextStyle(color: t.faint),
+          ),
+        );
       }
-      spans.add(TextSpan(text: key, style: context.mono(12, color: t.dim)));
+      spans.add(
+        TextSpan(
+          text: key,
+          style: context.mono(12, color: t.dim),
+        ),
+      );
       if (value.isNotEmpty) {
-        spans.add(TextSpan(text: ' $value', style: TextStyle(color: t.text)));
+        spans.add(
+          TextSpan(
+            text: ' $value',
+            style: TextStyle(color: t.text),
+          ),
+        );
       }
     }
 
@@ -100,7 +119,10 @@ class RuleSummary extends StatelessWidget {
     if (spans.isEmpty) {
       return Text('no conditions', style: TextStyle(color: t.faint));
     }
-    return Text.rich(TextSpan(children: spans),
-        maxLines: 1, overflow: TextOverflow.ellipsis);
+    return Text.rich(
+      TextSpan(children: spans),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
   }
 }

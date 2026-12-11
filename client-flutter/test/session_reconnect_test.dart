@@ -102,7 +102,10 @@ void main() {
     await tester.pump();
     expect(session.connected, isFalse);
     await tester.pumpWidget(
-        MaterialApp(home: HomePage(client: client, session: session)));
+      MaterialApp(
+        home: HomePage(client: client, session: session),
+      ),
+    );
     await tester.pump();
     expect(find.text('Tokyo'), findsNothing);
 

@@ -9,7 +9,7 @@ void main() {
     expect(frame.sublist(0, 4), [0, 0, 0, frame.length - 4]);
     final decoded = FrameDecoder().add(frame);
     expect(decoded, [
-      {'command': 'status'}
+      {'command': 'status'},
     ]);
   });
 
@@ -46,8 +46,9 @@ void main() {
   });
 
   test('utf-8 payload survives the round trip', () {
-    final decoded =
-        FrameDecoder().add(encodeFrame({'message': 'ノード — Grímnïr ✓'}));
+    final decoded = FrameDecoder().add(
+      encodeFrame({'message': 'ノード — Grímnïr ✓'}),
+    );
     expect(decoded.single['message'], 'ノード — Grímnïr ✓');
   });
 }

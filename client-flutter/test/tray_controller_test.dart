@@ -17,7 +17,7 @@ import 'package:iron_link_flutter/src/wire/wire.dart';
 /// window show is recorded instead of touching window_manager.
 class _TestTray extends TrayController {
   _TestTray({required super.session, required super.host, DaemonClient? client})
-      : super(client: client ?? DaemonClient(endpoint: '/dev/null'));
+    : super(client: client ?? DaemonClient(endpoint: '/dev/null'));
 
   int shown = 0;
 
@@ -37,15 +37,20 @@ class _TestTray extends TrayController {
 }
 
 const _installer = UpdateArtifact(
-    os: 'windows', arch: 'amd64', kind: 'installer', name: 'setup.exe');
+  os: 'windows',
+  arch: 'amd64',
+  kind: 'installer',
+  name: 'setup.exe',
+);
 
 UpdateStatus _offer({String state = '', bool stale = false}) => UpdateStatus(
-    currentVersion: 'v1.2.3',
-    available: true,
-    stale: stale,
-    latestVersion: 'v1.2.4',
-    artifact: _installer,
-    downloadState: state);
+  currentVersion: 'v1.2.3',
+  available: true,
+  stale: stale,
+  latestVersion: 'v1.2.4',
+  artifact: _installer,
+  downloadState: state,
+);
 
 /// Two groups sharing the name "Auto" over one node; switches are recorded.
 class _NodesClient extends DaemonClient {
@@ -55,10 +60,10 @@ class _NodesClient extends DaemonClient {
 
   @override
   Future<List<NodeInfo>> listNodes({String? profile}) async => const [
-        NodeInfo(id: 'n1', name: 'Tokyo'),
-        NodeInfo(id: 'g1', name: 'Auto', kind: 'group', members: ['n1']),
-        NodeInfo(id: 'g2', name: 'Auto', kind: 'group', members: ['n1']),
-      ];
+    NodeInfo(id: 'n1', name: 'Tokyo'),
+    NodeInfo(id: 'g1', name: 'Auto', kind: 'group', members: ['n1']),
+    NodeInfo(id: 'g2', name: 'Auto', kind: 'group', members: ['n1']),
+  ];
 
   @override
   Future<String> switchNode(String node) async {
@@ -93,8 +98,7 @@ void main() {
     expect(_updateItem(tray)?.label, 'Update to v1.2.4…');
   });
 
-  test('two groups sharing a name: the marker and a switch go by id',
-      () async {
+  test('two groups sharing a name: the marker and a switch go by id', () async {
     final client = _NodesClient();
     final session = DaemonSession(client)
       ..entries = const [CoreEntry(role: 'proxy', state: 'running')]
@@ -102,13 +106,20 @@ void main() {
       ..activeNodeLive = 'Tokyo'
       ..activeNodeLiveId = 'n1';
     addTearDown(session.dispose);
-    final tray = _TestTray(session: session, host: HostOs.linux, client: client);
+    final tray = _TestTray(
+      session: session,
+      host: HostOs.linux,
+      client: client,
+    );
     await tray.init();
     await pumpEventQueue();
 
     final rows = tray.menu().firstWhere((i) => i.id == 6).children;
-    expect(rows.map((i) => i.displayLabel).toList(),
-        ['○  Tokyo', '○  Auto  (auto)', '●  Auto  (auto)']);
+    expect(rows.map((i) => i.displayLabel).toList(), [
+      '○  Tokyo',
+      '○  Auto  (auto)',
+      '●  Auto  (auto)',
+    ]);
     rows[1].onClick!();
     await pumpEventQueue();
     expect(client.switched, ['g1']);
@@ -142,22 +153,24 @@ void main() {
     expect(session.updating, isFalse); // nothing launched from here
   });
 
-  test('not yet downloaded, or not Windows: the click only shows the window',
-      () async {
-    final session = DaemonSession(DaemonClient(endpoint: '/dev/null'))
-      ..updateStatus = _offer();
-    addTearDown(session.dispose);
-    final windows = _TestTray(session: session, host: HostOs.windows);
-    _updateItem(windows)!.onClick!();
-    await pumpEventQueue();
-    expect(windows.shown, 1);
-    expect(session.installRequested, isFalse);
+  test(
+    'not yet downloaded, or not Windows: the click only shows the window',
+    () async {
+      final session = DaemonSession(DaemonClient(endpoint: '/dev/null'))
+        ..updateStatus = _offer();
+      addTearDown(session.dispose);
+      final windows = _TestTray(session: session, host: HostOs.windows);
+      _updateItem(windows)!.onClick!();
+      await pumpEventQueue();
+      expect(windows.shown, 1);
+      expect(session.installRequested, isFalse);
 
-    session.updateStatus = _offer(state: 'downloaded');
-    final linux = _TestTray(session: session, host: HostOs.linux);
-    _updateItem(linux)!.onClick!();
-    await pumpEventQueue();
-    expect(linux.shown, 1);
-    expect(session.installRequested, isFalse);
-  });
+      session.updateStatus = _offer(state: 'downloaded');
+      final linux = _TestTray(session: session, host: HostOs.linux);
+      _updateItem(linux)!.onClick!();
+      await pumpEventQueue();
+      expect(linux.shown, 1);
+      expect(session.installRequested, isFalse);
+    },
+  );
 }

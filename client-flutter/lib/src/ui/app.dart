@@ -50,7 +50,9 @@ class IronLinkApp extends StatelessWidget {
           // while the window is unfocused/occluded or the lifecycle has left
           // `resumed`, so they stop contending for the GPU with whatever now
           // has focus (e.g. a foreground game).
-          home: MotionGate(child: _Shell(client: client, session: session)),
+          home: MotionGate(
+            child: _Shell(client: client, session: session),
+          ),
         ),
       ),
     );
@@ -120,21 +122,28 @@ class _ShellState extends State<_Shell> {
     final t = context.iron;
     final body = switch (_Tab.values[_page]) {
       _Tab.home => HomePage(client: widget.client, session: widget.session),
-      _Tab.routing =>
-        RoutingPage(client: widget.client, session: widget.session),
+      _Tab.routing => RoutingPage(
+        client: widget.client,
+        session: widget.session,
+      ),
       _Tab.logs => LogsPage(
-          session: widget.session,
-          onOpenSettings: () =>
-              setState(() => _page = _Tab.settings.index)),
-      _Tab.traffic =>
-        TrafficPage(client: widget.client, session: widget.session),
+        session: widget.session,
+        onOpenSettings: () => setState(() => _page = _Tab.settings.index),
+      ),
+      _Tab.traffic => TrafficPage(
+        client: widget.client,
+        session: widget.session,
+      ),
       _Tab.doctor => DoctorPage(client: widget.client),
-      _Tab.updates =>
-        UpdatesPage(client: widget.client, session: widget.session),
+      _Tab.updates => UpdatesPage(
+        client: widget.client,
+        session: widget.session,
+      ),
       _Tab.settings => SettingsPage(
-          client: widget.client,
-          session: widget.session,
-          themeController: IronScope.of(context)),
+        client: widget.client,
+        session: widget.session,
+        themeController: IronScope.of(context),
+      ),
     };
     return Scaffold(
       backgroundColor: t.panel,
@@ -155,8 +164,10 @@ class _ShellState extends State<_Shell> {
               running: _running,
               updateOffered: _updateOffered,
               onSelect: (i) => setState(() => _page = i),
-              profile:
-                  ProfilePill(client: widget.client, session: widget.session),
+              profile: ProfilePill(
+                client: widget.client,
+                session: widget.session,
+              ),
             ),
             Expanded(child: body),
           ],
@@ -256,8 +267,8 @@ class _NavItem extends StatelessWidget {
     final color = homeConnected
         ? t.accentStrong
         : active
-            ? t.text
-            : t.dim;
+        ? t.text
+        : t.dim;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Material(
@@ -322,10 +333,12 @@ class _NavItem extends StatelessWidget {
 
 void showSnack(BuildContext context, String message, {bool error = false}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  messenger?.showSnackBar(SnackBar(
-    content: Text(message),
-    backgroundColor: error ? Theme.of(context).colorScheme.error : null,
-  ));
+  messenger?.showSnackBar(
+    SnackBar(
+      content: Text(message),
+      backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+    ),
+  );
 }
 
 /// Runs a daemon call, reporting failure as a snackbar. Returns null on
@@ -341,7 +354,10 @@ Future<T?> guard<T>(BuildContext context, Future<T> Function() action) async {
 
 /// [guard] for void daemon calls: true on success, false (after the
 /// snackbar) on failure.
-Future<bool> guardOk(BuildContext context, Future<void> Function() action) async {
+Future<bool> guardOk(
+  BuildContext context,
+  Future<void> Function() action,
+) async {
   try {
     await action();
     return true;
@@ -360,11 +376,13 @@ Future<bool> confirm(BuildContext context, String title, String message) async {
       content: Text(message),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel')),
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
         FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Confirm')),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Confirm'),
+        ),
       ],
     ),
   );

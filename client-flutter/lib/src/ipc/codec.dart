@@ -26,8 +26,10 @@ class CodecException implements Exception {
 Uint8List encodeFrame(Map<String, Object?> body) {
   final payload = utf8.encode(jsonEncode(body));
   if (payload.length > maxFrameBytes) {
-    throw CodecException('frame of ${payload.length} bytes exceeds the '
-        '$maxFrameBytes-byte cap');
+    throw CodecException(
+      'frame of ${payload.length} bytes exceeds the '
+      '$maxFrameBytes-byte cap',
+    );
   }
   final out = Uint8List(4 + payload.length);
   ByteData.sublistView(out).setUint32(0, payload.length);
@@ -50,8 +52,10 @@ class FrameDecoder {
     while (bytes.length - offset >= 4) {
       final len = ByteData.sublistView(bytes, offset, offset + 4).getUint32(0);
       if (len > maxFrameBytes) {
-        throw CodecException('frame length $len exceeds the '
-            '$maxFrameBytes-byte cap');
+        throw CodecException(
+          'frame length $len exceeds the '
+          '$maxFrameBytes-byte cap',
+        );
       }
       if (bytes.length - offset - 4 < len) break;
       final body = utf8.decode(bytes.sublist(offset + 4, offset + 4 + len));

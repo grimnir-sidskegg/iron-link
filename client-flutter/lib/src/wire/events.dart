@@ -7,38 +7,39 @@ sealed class Event {
   const Event();
 
   static Event fromJson(Map<String, Object?> json) => switch (json['event']) {
-        'state' => StateEvent.fromJson(json),
-        'traffic' => TrafficEvent.fromJson(json),
-        'log' => LogEvent.fromJson(json),
-        'subscription_updated' => SubscriptionUpdatedEvent.fromJson(json),
-        'core_error' => CoreErrorEvent.fromJson(json),
-        'update_available' => UpdateAvailableEvent.fromJson(json),
-        'update_progress' => UpdateProgressEvent.fromJson(json),
-        _ => UnknownEvent(json),
-      };
+    'state' => StateEvent.fromJson(json),
+    'traffic' => TrafficEvent.fromJson(json),
+    'log' => LogEvent.fromJson(json),
+    'subscription_updated' => SubscriptionUpdatedEvent.fromJson(json),
+    'core_error' => CoreErrorEvent.fromJson(json),
+    'update_available' => UpdateAvailableEvent.fromJson(json),
+    'update_progress' => UpdateProgressEvent.fromJson(json),
+    _ => UnknownEvent(json),
+  };
 }
 
 /// `state` — a full session snapshot: the first frame on every subscribe
 /// connection and one per transition. Idle is the BARE `{"event":"state"}`
 /// — both fields default. Idempotent by design.
 final class StateEvent extends Event {
-  const StateEvent(
-      {this.entries = const [],
-      this.active,
-      this.activeNodeLive,
-      this.activeNodeLiveId,
-      this.routingWarnings = const []});
+  const StateEvent({
+    this.entries = const [],
+    this.active,
+    this.activeNodeLive,
+    this.activeNodeLiveId,
+    this.routingWarnings = const [],
+  });
 
   StateEvent.fromJson(Map<String, Object?> json)
-      : entries = _objList(json['entries'])
-            .map(CoreEntry.fromJson)
-            .toList(growable: false),
-        active = json['active'] is Map<String, Object?>
-            ? PersistedEntry.fromJson(json['active'] as Map<String, Object?>)
-            : null,
-        activeNodeLive = _strOpt(json['active_node_live']),
-        activeNodeLiveId = _strOpt(json['active_node_live_id']),
-        routingWarnings = _strList(json['routing_warnings']);
+    : entries = _objList(json['entries'])
+          .map(CoreEntry.fromJson)
+          .toList(growable: false),
+      active = json['active'] is Map<String, Object?>
+          ? PersistedEntry.fromJson(json['active'] as Map<String, Object?>)
+          : null,
+      activeNodeLive = _strOpt(json['active_node_live']),
+      activeNodeLiveId = _strOpt(json['active_node_live_id']),
+      routingWarnings = _strList(json['routing_warnings']);
 
   final List<CoreEntry> entries;
   final PersistedEntry? active;
@@ -51,6 +52,7 @@ final class StateEvent extends Event {
 
   /// The running session's routing fallbacks ([RunningResponse.routingWarnings]).
   final List<String> routingWarnings;
+
   /// The same live node's id (names may collide); null from a daemon
   /// predating the field.
   final String? activeNodeLiveId;
@@ -63,8 +65,8 @@ final class TrafficEvent extends Event {
   const TrafficEvent({this.up = 0, this.down = 0});
 
   TrafficEvent.fromJson(Map<String, Object?> json)
-      : up = _int(json['up']),
-        down = _int(json['down']);
+    : up = _int(json['up']),
+      down = _int(json['down']);
 
   final int up;
   final int down;
@@ -75,19 +77,20 @@ final class TrafficEvent extends Event {
 /// only [level] (spelled "warning" for warn) and [message]: [seq] is then
 /// null and [ts] / [source] empty.
 final class LogEvent extends Event {
-  const LogEvent(
-      {this.seq,
-      this.ts = '',
-      this.level = '',
-      this.source = '',
-      this.message = ''});
+  const LogEvent({
+    this.seq,
+    this.ts = '',
+    this.level = '',
+    this.source = '',
+    this.message = '',
+  });
 
   LogEvent.fromJson(Map<String, Object?> json)
-      : seq = _intOpt(json['seq']),
-        ts = _str(json['ts']),
-        level = _str(json['level']),
-        source = _str(json['source']),
-        message = _str(json['message']);
+    : seq = _intOpt(json['seq']),
+      ts = _str(json['ts']),
+      level = _str(json['level']),
+      source = _str(json['source']),
+      message = _str(json['message']);
 
   /// The daemon's per-process line counter; a gap between consecutive
   /// events means the hub dropped lines for this subscriber.
@@ -117,11 +120,11 @@ final class SubscriptionUpdatedEvent extends Event {
   });
 
   SubscriptionUpdatedEvent.fromJson(Map<String, Object?> json)
-      : subId = _str(json['sub_id']),
-        added = _int(json['added']),
-        removed = _int(json['removed']),
-        total = _int(json['total']),
-        format = _str(json['format']);
+    : subId = _str(json['sub_id']),
+      added = _int(json['added']),
+      removed = _int(json['removed']),
+      total = _int(json['total']),
+      format = _str(json['format']);
 
   final String subId;
   final int added;
@@ -138,9 +141,9 @@ final class CoreErrorEvent extends Event {
   const CoreErrorEvent({this.role, this.stage = '', this.message = ''});
 
   CoreErrorEvent.fromJson(Map<String, Object?> json)
-      : role = _strOpt(json['role']),
-        stage = _str(json['stage']),
-        message = _str(json['message']);
+    : role = _strOpt(json['role']),
+      stage = _str(json['stage']),
+      message = _str(json['message']);
 
   final String? role;
   final String stage;
@@ -151,12 +154,16 @@ final class CoreErrorEvent extends Event {
 /// version). A nudge only: the hub has no replay, so the cached
 /// `check_update` reply stays the source of truth — refresh via the verb.
 final class UpdateAvailableEvent extends Event {
-  const UpdateAvailableEvent({this.version = '', this.notesUrl = '', this.kind = ''});
+  const UpdateAvailableEvent({
+    this.version = '',
+    this.notesUrl = '',
+    this.kind = '',
+  });
 
   UpdateAvailableEvent.fromJson(Map<String, Object?> json)
-      : version = _str(json['version']),
-        notesUrl = _str(json['notes_url']),
-        kind = _str(json['kind']);
+    : version = _str(json['version']),
+      notesUrl = _str(json['notes_url']),
+      kind = _str(json['kind']);
 
   final String version;
   final String notesUrl;
@@ -169,12 +176,16 @@ final class UpdateAvailableEvent extends Event {
 /// `update_progress` — the running installer download's byte counters:
 /// "downloading" at most ~1/s, then one final "downloaded" or "failed".
 final class UpdateProgressEvent extends Event {
-  const UpdateProgressEvent({this.received = 0, this.total = 0, this.state = ''});
+  const UpdateProgressEvent({
+    this.received = 0,
+    this.total = 0,
+    this.state = '',
+  });
 
   UpdateProgressEvent.fromJson(Map<String, Object?> json)
-      : received = _int(json['download_received']),
-        total = _int(json['download_total']),
-        state = _str(json['state']);
+    : received = _int(json['download_received']),
+      total = _int(json['download_total']),
+      state = _str(json['state']);
 
   final int received;
   final int total;

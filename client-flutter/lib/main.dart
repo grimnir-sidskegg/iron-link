@@ -27,8 +27,8 @@ Future<void> main() async {
   final TrayController? tray = Platform.isLinux
       ? LinuxTray(client: client, session: session)
       : Platform.isWindows
-          ? WindowsTray(client: client, session: session)
-          : null;
+      ? WindowsTray(client: client, session: session)
+      : null;
   // The window shell is the same on every desktop OS: native title bar, a
   // floor on how small the seven-item nav rail can shrink, and a PORTRAIT
   // default on Windows/macOS instead of the runners' landscape defaults
@@ -47,6 +47,11 @@ Future<void> main() async {
     unawaited(tray.init());
   }
 
-  runApp(IronLinkApp(
-      client: client, session: session, themeController: themeController));
+  runApp(
+    IronLinkApp(
+      client: client,
+      session: session,
+      themeController: themeController,
+    ),
+  );
 }

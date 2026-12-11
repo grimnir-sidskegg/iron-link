@@ -19,10 +19,15 @@ class _Spawner {
   final calls = <String>[];
   bool fail = false;
 
-  Future<Process> call(String exe, List<String> args,
-      {ProcessStartMode mode = ProcessStartMode.normal}) async {
+  Future<Process> call(
+    String exe,
+    List<String> args, {
+    ProcessStartMode mode = ProcessStartMode.normal,
+  }) async {
     if (fail) throw ProcessException(exe, args, 'access denied', 5);
-    final detached = mode == ProcessStartMode.detached ? 'detached' : 'attached';
+    final detached = mode == ProcessStartMode.detached
+        ? 'detached'
+        : 'attached';
     calls.add('$exe|${args.join(' ')}|$detached');
     return _NoProcess();
   }
@@ -40,21 +45,27 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('a verified absolute .exe launches detached with the silent argv',
-      () async {
-    final s = _Spawner();
-    await launchUpdateInstaller(setup, spawn: s.call);
-    expect(s.calls,
-        ['$setup|/SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1|detached']);
-  });
+  test(
+    'a verified absolute .exe launches detached with the silent argv',
+    () async {
+      final s = _Spawner();
+      await launchUpdateInstaller(setup, spawn: s.call);
+      expect(s.calls, [
+        '$setup|/SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1|detached',
+      ]);
+    },
+  );
 
   test('a relative path is rejected before any spawn', () async {
     final s = _Spawner();
     await expectLater(
-        launchUpdateInstaller('iron-link-setup.exe', spawn: s.call),
-        throwsA(isA<UpdateLaunchError>()));
-    await expectLater(launchUpdateInstaller('', spawn: s.call),
-        throwsA(isA<UpdateLaunchError>()));
+      launchUpdateInstaller('iron-link-setup.exe', spawn: s.call),
+      throwsA(isA<UpdateLaunchError>()),
+    );
+    await expectLater(
+      launchUpdateInstaller('', spawn: s.call),
+      throwsA(isA<UpdateLaunchError>()),
+    );
     expect(s.calls, isEmpty);
   });
 
@@ -62,24 +73,34 @@ void main() {
     final s = _Spawner();
     final notExe = '${dir.path}${Platform.pathSeparator}iron-link-setup.msi';
     File(notExe).writeAsStringSync('x');
-    await expectLater(launchUpdateInstaller(notExe, spawn: s.call),
-        throwsA(isA<UpdateLaunchError>()));
+    await expectLater(
+      launchUpdateInstaller(notExe, spawn: s.call),
+      throwsA(isA<UpdateLaunchError>()),
+    );
     expect(s.calls, isEmpty);
   });
 
   test('a missing file is rejected', () async {
     final s = _Spawner();
     final missing = '${dir.path}${Platform.pathSeparator}gone.exe';
-    await expectLater(launchUpdateInstaller(missing, spawn: s.call),
-        throwsA(isA<UpdateLaunchError>()));
+    await expectLater(
+      launchUpdateInstaller(missing, spawn: s.call),
+      throwsA(isA<UpdateLaunchError>()),
+    );
     expect(s.calls, isEmpty);
   });
 
   test('a CreateProcess failure surfaces as a launch error', () async {
     final s = _Spawner()..fail = true;
     await expectLater(
-        launchUpdateInstaller(setup, spawn: s.call),
-        throwsA(isA<UpdateLaunchError>().having(
-            (e) => e.message, 'message', contains('cannot start'))));
+      launchUpdateInstaller(setup, spawn: s.call),
+      throwsA(
+        isA<UpdateLaunchError>().having(
+          (e) => e.message,
+          'message',
+          contains('cannot start'),
+        ),
+      ),
+    );
   });
 }

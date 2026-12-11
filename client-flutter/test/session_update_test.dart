@@ -20,7 +20,7 @@ import 'package:iron_link_flutter/src/wire/wire.dart';
 /// so a test can hold the reply while events land.
 class _UpdateClient extends DaemonClient {
   _UpdateClient({this.updateStatus, this.version, this.applyReply})
-      : super(endpoint: '/dev/null');
+    : super(endpoint: '/dev/null');
 
   final events = StreamController<Event>();
   UpdateStatus? updateStatus;
@@ -35,7 +35,8 @@ class _UpdateClient extends DaemonClient {
 
   @override
   Future<Response> status() => version == null
-      ? Completer<Response>().future // stays pending
+      ? Completer<Response>()
+            .future // stays pending
       : Future.value(IdleResponse(daemonVersion: version));
 
   @override
@@ -65,102 +66,138 @@ Future<void> _pump() async {
 }
 
 void main() {
-  test('the first event confirms the daemon and populates the update status',
-      () async {
-    final client = _UpdateClient(
+  test(
+    'the first event confirms the daemon and populates the update status',
+    () async {
+      final client = _UpdateClient(
         updateStatus: const UpdateStatus(
-            currentVersion: 'v1.0.0',
-            available: true,
-            latestVersion: 'v1.2.3',
-            transport: 'tunnel'));
-    final session = DaemonSession(client);
-    addTearDown(session.dispose);
+          currentVersion: 'v1.0.0',
+          available: true,
+          latestVersion: 'v1.2.3',
+          transport: 'tunnel',
+        ),
+      );
+      final session = DaemonSession(client);
+      addTearDown(session.dispose);
 
-    session.start();
-    await _pump();
-    expect(session.updateStatus, isNull); // nothing before the daemon is up
+      session.start();
+      await _pump();
+      expect(session.updateStatus, isNull); // nothing before the daemon is up
 
-    client.events.add(const StateEvent());
-    await _pump();
-    expect(client.checkCalls, 1);
-    expect(session.updateStatus?.available, isTrue);
-    expect(session.updateStatus?.latestVersion, 'v1.2.3');
-  });
+      client.events.add(const StateEvent());
+      await _pump();
+      expect(client.checkCalls, 1);
+      expect(session.updateStatus?.available, isTrue);
+      expect(session.updateStatus?.latestVersion, 'v1.2.3');
+    },
+  );
 
-  test('an old daemon without the verb leaves the update status null',
-      () async {
-    final client = _UpdateClient(); // checkUpdate throws DaemonError
-    final session = DaemonSession(client);
-    addTearDown(session.dispose);
+  test(
+    'an old daemon without the verb leaves the update status null',
+    () async {
+      final client = _UpdateClient(); // checkUpdate throws DaemonError
+      final session = DaemonSession(client);
+      addTearDown(session.dispose);
 
-    session.start();
-    await _pump();
-    client.events.add(const StateEvent());
-    await _pump();
-    expect(client.checkCalls, 1);
-    expect(session.updateStatus, isNull); // "no update support", not a crash
-  });
+      session.start();
+      await _pump();
+      client.events.add(const StateEvent());
+      await _pump();
+      expect(client.checkCalls, 1);
+      expect(session.updateStatus, isNull); // "no update support", not a crash
+    },
+  );
 
-  test('update_available re-reads the verb; update_progress patches counters',
-      () async {
-    final client = _UpdateClient(
+  test(
+    'update_available re-reads the verb; update_progress patches counters',
+    () async {
+      final client = _UpdateClient(
         updateStatus: const UpdateStatus(
-            currentVersion: 'v1.0.0', available: true, latestVersion: 'v1.2.3'));
-    final session = DaemonSession(client);
-    addTearDown(session.dispose);
+          currentVersion: 'v1.0.0',
+          available: true,
+          latestVersion: 'v1.2.3',
+        ),
+      );
+      final session = DaemonSession(client);
+      addTearDown(session.dispose);
 
-    session.start();
-    await _pump();
-    client.events.add(const StateEvent());
-    await _pump();
-    expect(client.checkCalls, 1);
+      session.start();
+      await _pump();
+      client.events.add(const StateEvent());
+      await _pump();
+      expect(client.checkCalls, 1);
 
-    // The nudge: a later check found something — re-read the truth.
-    client.updateStatus = const UpdateStatus(
-        currentVersion: 'v1.0.0', available: true, latestVersion: 'v1.3.0');
-    client.events.add(const UpdateAvailableEvent(version: 'v1.3.0'));
-    await _pump();
-    expect(client.checkCalls, 2);
-    expect(session.updateStatus?.latestVersion, 'v1.3.0');
+      // The nudge: a later check found something — re-read the truth.
+      client.updateStatus = const UpdateStatus(
+        currentVersion: 'v1.0.0',
+        available: true,
+        latestVersion: 'v1.3.0',
+      );
+      client.events.add(const UpdateAvailableEvent(version: 'v1.3.0'));
+      await _pump();
+      expect(client.checkCalls, 2);
+      expect(session.updateStatus?.latestVersion, 'v1.3.0');
 
-    // Progress events patch the download half in place.
-    client.events.add(const UpdateProgressEvent(
-        received: 1024, total: 4096, state: 'downloading'));
-    await _pump();
-    expect(session.updateStatus?.downloadState, 'downloading');
-    expect(session.updateStatus?.downloadReceived, 1024);
-    expect(session.updateStatus?.downloadTotal, 4096);
-    expect(session.updateStatus?.latestVersion, 'v1.3.0'); // rest untouched
+      // Progress events patch the download half in place.
+      client.events.add(
+        const UpdateProgressEvent(
+          received: 1024,
+          total: 4096,
+          state: 'downloading',
+        ),
+      );
+      await _pump();
+      expect(session.updateStatus?.downloadState, 'downloading');
+      expect(session.updateStatus?.downloadReceived, 1024);
+      expect(session.updateStatus?.downloadTotal, 4096);
+      expect(session.updateStatus?.latestVersion, 'v1.3.0'); // rest untouched
 
-    client.events.add(const UpdateProgressEvent(
-        received: 4096, total: 4096, state: 'downloaded'));
-    await _pump();
-    expect(session.updateStatus?.downloadState, 'downloaded');
-  });
+      client.events.add(
+        const UpdateProgressEvent(
+          received: 4096,
+          total: 4096,
+          state: 'downloaded',
+        ),
+      );
+      await _pump();
+      expect(session.updateStatus?.downloadState, 'downloaded');
+    },
+  );
 
   const installer = UpdateArtifact(
-      os: 'windows', arch: 'amd64', kind: 'installer', name: 'setup.exe');
+    os: 'windows',
+    arch: 'amd64',
+    kind: 'installer',
+    name: 'setup.exe',
+  );
   const downloaded = UpdateStatus(
-      currentVersion: 'v1.0.0',
-      available: true,
-      latestVersion: 'v1.2.3',
-      artifact: installer,
-      downloadState: 'downloaded');
+    currentVersion: 'v1.0.0',
+    available: true,
+    latestVersion: 'v1.2.3',
+    artifact: installer,
+    downloadState: 'downloaded',
+  );
   const verified = UpdateStatus(
-      currentVersion: 'v1.0.0',
-      available: true,
-      latestVersion: 'v1.2.3',
-      artifact: installer,
-      downloadState: 'verified',
-      setupPath: r'C:\ProgramData\iron-link\updates\setup.exe');
+    currentVersion: 'v1.0.0',
+    available: true,
+    latestVersion: 'v1.2.3',
+    artifact: installer,
+    downloadState: 'verified',
+    setupPath: r'C:\ProgramData\iron-link\updates\setup.exe',
+  );
 
   test('apply launches the verified path; updating holds until a poll '
       'reports a different daemon version', () async {
     final client = _UpdateClient(
-        updateStatus: downloaded, version: 'v1.0.0', applyReply: verified);
+      updateStatus: downloaded,
+      version: 'v1.0.0',
+      applyReply: verified,
+    );
     final launched = <String>[];
-    final session =
-        DaemonSession(client, launchInstaller: (p) async => launched.add(p));
+    final session = DaemonSession(
+      client,
+      launchInstaller: (p) async => launched.add(p),
+    );
     addTearDown(session.dispose);
 
     session.start(); // the first backstop poll answers v1.0.0
@@ -188,7 +225,10 @@ void main() {
   test('a terminal progress event that lands during the download request '
       'is not regressed by the reply', () async {
     const offer = UpdateStatus(
-        currentVersion: 'v1.0.0', available: true, latestVersion: 'v1.2.3');
+      currentVersion: 'v1.0.0',
+      available: true,
+      latestVersion: 'v1.2.3',
+    );
     final client = _UpdateClient(updateStatus: offer, version: 'v1.0.0');
     final session = DaemonSession(client);
     addTearDown(session.dispose);
@@ -208,52 +248,64 @@ void main() {
     await _pump();
     expect(session.updateStatus?.downloadState, 'failed');
 
-    client.downloadReply.complete(const UpdateStatus(
+    client.downloadReply.complete(
+      const UpdateStatus(
         currentVersion: 'v1.0.0',
         available: true,
         latestVersion: 'v1.2.3',
         downloadState: 'downloading',
-        downloadTotal: 4096));
+        downloadTotal: 4096,
+      ),
+    );
     await download;
     expect(session.updateStatus?.downloadState, 'failed');
     expect(session.updateBusy, isFalse);
     expect(session.lastUpdateCheckError, isNull);
   });
 
-  test('updating holds when the version baseline came from the apply reply',
-      () async {
-    // The poll stays pending: the first state event drops its late reply, so
-    // daemonVersion is still null when Install is offered.
-    final client =
-        _UpdateClient(updateStatus: downloaded, applyReply: verified);
-    final session = DaemonSession(client, launchInstaller: (_) async {});
-    addTearDown(session.dispose);
+  test(
+    'updating holds when the version baseline came from the apply reply',
+    () async {
+      // The poll stays pending: the first state event drops its late reply, so
+      // daemonVersion is still null when Install is offered.
+      final client = _UpdateClient(
+        updateStatus: downloaded,
+        applyReply: verified,
+      );
+      final session = DaemonSession(client, launchInstaller: (_) async {});
+      addTearDown(session.dispose);
 
-    session.start();
-    await _pump();
-    client.events.add(const StateEvent());
-    await _pump();
-    expect(session.daemonVersion, isNull);
+      session.start();
+      await _pump();
+      client.events.add(const StateEvent());
+      await _pump();
+      expect(session.daemonVersion, isNull);
 
-    await session.applyUpdate();
-    expect(session.updating, isTrue);
+      await session.applyUpdate();
+      expect(session.updating, isTrue);
 
-    // The OLD build answering the next poll must not end it.
-    client.version = 'v1.0.0';
-    await session.refreshStatus();
-    expect(session.updating, isTrue);
+      // The OLD build answering the next poll must not end it.
+      client.version = 'v1.0.0';
+      await session.refreshStatus();
+      expect(session.updating, isTrue);
 
-    client.version = 'v1.2.3';
-    await session.refreshStatus();
-    expect(session.updating, isFalse);
-  });
+      client.version = 'v1.2.3';
+      await session.refreshStatus();
+      expect(session.updating, isFalse);
+    },
+  );
 
   test('a second apply while updating launches nothing', () async {
     final client = _UpdateClient(
-        updateStatus: downloaded, version: 'v1.0.0', applyReply: verified);
+      updateStatus: downloaded,
+      version: 'v1.0.0',
+      applyReply: verified,
+    );
     final launched = <String>[];
-    final session =
-        DaemonSession(client, launchInstaller: (p) async => launched.add(p));
+    final session = DaemonSession(
+      client,
+      launchInstaller: (p) async => launched.add(p),
+    );
     addTearDown(session.dispose);
 
     await session.applyUpdate();
@@ -278,25 +330,37 @@ void main() {
 
   test('a failed launch drops updating and reports the error', () async {
     final client = _UpdateClient(
-        updateStatus: downloaded, version: 'v1.0.0', applyReply: verified);
-    final session = DaemonSession(client,
-        launchInstaller: (_) async =>
-            throw const UpdateLaunchError('cannot start the installer: no'));
+      updateStatus: downloaded,
+      version: 'v1.0.0',
+      applyReply: verified,
+    );
+    final session = DaemonSession(
+      client,
+      launchInstaller: (_) async =>
+          throw const UpdateLaunchError('cannot start the installer: no'),
+    );
     addTearDown(session.dispose);
 
     await session.applyUpdate();
     expect(client.applyCalls, 1);
     expect(session.updating, isFalse);
-    expect(session.lastUpdateCheckError,
-        'Install failed: cannot start the installer: no');
+    expect(
+      session.lastUpdateCheckError,
+      'Install failed: cannot start the installer: no',
+    );
   });
 
   test('an apply reply without a verified path never launches', () async {
     final client = _UpdateClient(
-        updateStatus: downloaded, version: 'v1.0.0', applyReply: downloaded);
+      updateStatus: downloaded,
+      version: 'v1.0.0',
+      applyReply: downloaded,
+    );
     final launched = <String>[];
-    final session =
-        DaemonSession(client, launchInstaller: (p) async => launched.add(p));
+    final session = DaemonSession(
+      client,
+      launchInstaller: (p) async => launched.add(p),
+    );
     addTearDown(session.dispose);
 
     await session.applyUpdate();

@@ -54,7 +54,14 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
-    for (final c in [_socksPort, _mtu, _userAgent, _probeUrl, _probeBudget, _newCidr]) {
+    for (final c in [
+      _socksPort,
+      _mtu,
+      _userAgent,
+      _probeUrl,
+      _probeBudget,
+      _newCidr,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -92,15 +99,18 @@ class _SettingsPageState extends State<SettingsPage> {
       return;
     }
     final ok = await confirm(
-        context,
-        'Clear DNS cache',
-        'sing-box can only flush DNS by rebuilding — this reconnects the '
-            'current session and briefly interrupts traffic. Continue?');
+      context,
+      'Clear DNS cache',
+      'sing-box can only flush DNS by rebuilding — this reconnects the '
+          'current session and briefly interrupts traffic. Continue?',
+    );
     if (!ok || !mounted) return;
     setState(() => _dnsClearing = true);
     final tun = widget.session.active?.tun ?? true;
-    final reactivated =
-        await guardOk(context, () => widget.client.activate(tun: tun));
+    final reactivated = await guardOk(
+      context,
+      () => widget.client.activate(tun: tun),
+    );
     if (reactivated) await widget.session.refreshStatus();
     if (!mounted) return;
     setState(() => _dnsClearing = false);
@@ -137,10 +147,11 @@ class _SettingsPageState extends State<SettingsPage> {
         _dirty = false;
       });
       showSnack(
-          context,
-          reply.needsReactivation
-              ? 'Saved — re-activate the session to apply the change'
-              : 'Settings saved');
+        context,
+        reply.needsReactivation
+            ? 'Saved — re-activate the session to apply the change'
+            : 'Settings saved',
+      );
     } on ClientException catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -162,7 +173,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2))
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
                   : const Icon(Icons.save),
               label: Text(_dirty ? 'Save changes' : 'Save'),
             ),
@@ -247,16 +259,12 @@ class _SettingsPageState extends State<SettingsPage> {
           subtitle: doc.ipVersion == 'both'
               ? 'Which address families the tunnel carries. Both is recommended.'
               : doc.ipVersion == 'v4'
-                  ? 'IPv4 only — IPv6 is disabled end-to-end, including DNS. '
-                      "IPv6-only sites won't load."
-                  : 'IPv6 only — IPv4 is disabled end-to-end, including DNS. '
-                      "IPv4-only sites won't load.",
+              ? 'IPv4 only — IPv6 is disabled end-to-end, including DNS. '
+                    "IPv6-only sites won't load."
+              : 'IPv6 only — IPv4 is disabled end-to-end, including DNS. '
+                    "IPv4-only sites won't load.",
           trailing: IronSegmented<String>(
-            segments: const [
-              ('v4', 'IPv4'),
-              ('v6', 'IPv6'),
-              ('both', 'Both'),
-            ],
+            segments: const [('v4', 'IPv4'), ('v6', 'IPv6'), ('both', 'Both')],
             selected: doc.ipVersion,
             onChanged: (v) => _edit(() => doc.ipVersion = v),
           ),
@@ -277,8 +285,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         IronSettingRow(
           title: 'Strict route',
-          subtitle:
-              'Tighter leak protection; disable only for compatibility',
+          subtitle: 'Tighter leak protection; disable only for compatibility',
           trailing: IronSwitch(
             value: doc.tun.strictRoute,
             onChanged: (v) => _edit(() => doc.tun.strictRoute = v),
@@ -299,8 +306,8 @@ class _SettingsPageState extends State<SettingsPage> {
     final effectiveStrategy = doc.ipVersion == 'v4'
         ? 'ipv4_only'
         : doc.ipVersion == 'v6'
-            ? 'ipv6_only'
-            : doc.dns.strategy;
+        ? 'ipv6_only'
+        : doc.dns.strategy;
     return IronSectionGroup(
       title: 'DNS',
       rows: [
@@ -308,19 +315,24 @@ class _SettingsPageState extends State<SettingsPage> {
           title: 'DNS resolution',
           subtitle: pinned
               ? 'Locked to $pinnedFamily only by IP version = $pinnedFamily — a '
-                  "single-family tunnel can't carry the other family. Set IP "
-                  'version to Both to choose.'
+                    "single-family tunnel can't carry the other family. Set IP "
+                    'version to Both to choose.'
               : 'Which address family DNS resolves to. Pin IPv4/IPv6 to '
-                  'stabilize a flapping dual-stack network.',
+                    'stabilize a flapping dual-stack network.',
           trailing: DropdownButton<String>(
             value: effectiveStrategy,
             items: const [
               DropdownMenuItem(
-                  value: 'prefer_ipv4',
-                  child: Text('Prefer IPv4',
-                      style: TextStyle(fontWeight: FontWeight.bold))),
+                value: 'prefer_ipv4',
+                child: Text(
+                  'Prefer IPv4',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
               DropdownMenuItem(
-                  value: 'prefer_ipv6', child: Text('Prefer IPv6')),
+                value: 'prefer_ipv6',
+                child: Text('Prefer IPv6'),
+              ),
               DropdownMenuItem(value: 'ipv4_only', child: Text('IPv4 only')),
               DropdownMenuItem(value: 'ipv6_only', child: Text('IPv6 only')),
             ],
@@ -338,14 +350,16 @@ class _SettingsPageState extends State<SettingsPage> {
             child: IronButton(
               label: 'Add server',
               icon: Icons.add,
-              onPressed: () => _edit(() =>
-                  doc.dns.servers.add(DnsServer(type: 'udp', address: ''))),
+              onPressed: () => _edit(
+                () => doc.dns.servers.add(DnsServer(type: 'udp', address: '')),
+              ),
             ),
           ),
         ),
         IronSettingRow(
           title: 'Resolve through the tunnel',
-          subtitle: 'Queries detour through the proxy; node-domain bootstrap '
+          subtitle:
+              'Queries detour through the proxy; node-domain bootstrap '
               'always stays direct',
           trailing: IronSwitch(
             value: doc.dns.viaTunnel,
@@ -354,7 +368,8 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         IronSettingRow(
           title: 'Clear DNS cache',
-          subtitle: 'sing-box has no live flush — when connected, clearing '
+          subtitle:
+              'sing-box has no live flush — when connected, clearing '
               'reconnects the session to rebuild its resolver',
           trailing: IronButton(
             label: 'Clear',
@@ -436,9 +451,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _subscriptionsSection() {
     return IronSectionGroup(
       title: 'Subscriptions',
-      rows: [
-        _textFieldRow('Fetch User-Agent', _userAgent),
-      ],
+      rows: [_textFieldRow('Fetch User-Agent', _userAgent)],
     );
   }
 
@@ -472,10 +485,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final profile = widget.session.active?.profile;
     final label = profile == null ? 'iron-link' : 'iron-link · $profile';
     return Center(
-      child: Text(
-        label,
-        style: context.mono(11.5, color: t.faint),
-      ),
+      child: Text(label, style: context.mono(11.5, color: t.faint)),
     );
   }
 
@@ -599,8 +609,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         IronSettingRow(
           title: 'Reduce motion',
-          subtitle:
-              'Disable the looping pipeline & power-orb animations',
+          subtitle: 'Disable the looping pipeline & power-orb animations',
           trailing: IronSwitch(
             value: controller.reduceMotion,
             onChanged: controller.setReduceMotion,
@@ -613,20 +622,20 @@ class _SettingsPageState extends State<SettingsPage> {
   /// The brightness the current mode resolves to right now — used to preview
   /// the right variant in the scheme swatches.
   Brightness _effectiveBrightness() => switch (widget.themeController.mode) {
-        ThemeMode.light => Brightness.light,
-        ThemeMode.dark => Brightness.dark,
-        ThemeMode.system => MediaQuery.platformBrightnessOf(context),
-      };
+    ThemeMode.light => Brightness.light,
+    ThemeMode.dark => Brightness.dark,
+    ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+  };
 
   /// A compact swatch chip previewing a palette: its surface behind the accent,
   /// the primary text and the danger/blocked dot, so the colours are visible
   /// before the user commits. Reads the variant's own [IronTheme] tokens.
   Widget _swatches(IronTheme iron) {
     Widget dot(Color c) => Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-        );
+      width: 12,
+      height: 12,
+      decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+    );
     return Container(
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
@@ -653,8 +662,11 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// A free-text setting row: a label (+ optional subtitle) and a themed text
   /// field as the trailing control. Marks the document dirty on first edit.
-  Widget _textFieldRow(String title, TextEditingController controller,
-      {String? subtitle}) {
+  Widget _textFieldRow(
+    String title,
+    TextEditingController controller, {
+    String? subtitle,
+  }) {
     final t = context.iron;
     return IronSettingRow(
       title: title,
@@ -676,7 +688,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// A numeric setting row — like [_textFieldRow] but with the number keyboard.
   Widget _numFieldRow(
-      String title, String? subtitle, TextEditingController controller) {
+    String title,
+    String? subtitle,
+    TextEditingController controller,
+  ) {
     final t = context.iron;
     return IronSettingRow(
       title: title,

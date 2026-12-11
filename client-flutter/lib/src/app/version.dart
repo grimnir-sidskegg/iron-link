@@ -4,5 +4,7 @@
 /// no package_info_plus, no runtime asset read.
 library;
 
-const clientVersion =
-    String.fromEnvironment('IRON_LINK_VERSION', defaultValue: 'dev');
+const clientVersion = String.fromEnvironment(
+  'IRON_LINK_VERSION',
+  defaultValue: 'dev',
+);

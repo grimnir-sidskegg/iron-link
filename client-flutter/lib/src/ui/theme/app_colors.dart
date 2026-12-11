@@ -81,21 +81,21 @@ class IronTheme {
   static IronTheme of(BuildContext context) => context.iron;
 
   IronTheme lerp(IronTheme other, double t) => IronTheme(
-        brightness: t < 0.5 ? brightness : other.brightness,
-        app: Color.lerp(app, other.app, t)!,
-        titlebar: Color.lerp(titlebar, other.titlebar, t)!,
-        sidebar: Color.lerp(sidebar, other.sidebar, t)!,
-        panel: Color.lerp(panel, other.panel, t)!,
-        raised: Color.lerp(raised, other.raised, t)!,
-        border: Color.lerp(border, other.border, t)!,
-        text: Color.lerp(text, other.text, t)!,
-        dim: Color.lerp(dim, other.dim, t)!,
-        faint: Color.lerp(faint, other.faint, t)!,
-        accent: Color.lerp(accent, other.accent, t)!,
-        accentSoft: Color.lerp(accentSoft, other.accentSoft, t)!,
-        accentStrong: Color.lerp(accentStrong, other.accentStrong, t)!,
-        danger: Color.lerp(danger, other.danger, t)!,
-      );
+    brightness: t < 0.5 ? brightness : other.brightness,
+    app: Color.lerp(app, other.app, t)!,
+    titlebar: Color.lerp(titlebar, other.titlebar, t)!,
+    sidebar: Color.lerp(sidebar, other.sidebar, t)!,
+    panel: Color.lerp(panel, other.panel, t)!,
+    raised: Color.lerp(raised, other.raised, t)!,
+    border: Color.lerp(border, other.border, t)!,
+    text: Color.lerp(text, other.text, t)!,
+    dim: Color.lerp(dim, other.dim, t)!,
+    faint: Color.lerp(faint, other.faint, t)!,
+    accent: Color.lerp(accent, other.accent, t)!,
+    accentSoft: Color.lerp(accentSoft, other.accentSoft, t)!,
+    accentStrong: Color.lerp(accentStrong, other.accentStrong, t)!,
+    danger: Color.lerp(danger, other.danger, t)!,
+  );
 
   /// Derives a sensible token set from a Material [ColorScheme] — the safety
   /// net for any code path that has a scheme but no authored [IronTheme].
@@ -106,8 +106,16 @@ class IronTheme {
     return IronTheme(
       brightness: s.brightness,
       app: toward(bg, dark ? Colors.black : Colors.white, dark ? 0.4 : 0.06),
-      titlebar: toward(bg, dark ? Colors.black : Colors.white, dark ? 0.18 : 0.4),
-      sidebar: toward(bg, dark ? Colors.black : Colors.white, dark ? 0.35 : 0.5),
+      titlebar: toward(
+        bg,
+        dark ? Colors.black : Colors.white,
+        dark ? 0.18 : 0.4,
+      ),
+      sidebar: toward(
+        bg,
+        dark ? Colors.black : Colors.white,
+        dark ? 0.35 : 0.5,
+      ),
       panel: bg,
       raised: s.surfaceContainerHigh,
       border: toward(s.outline, bg, 0.6),
@@ -178,30 +186,30 @@ class AppColors extends ThemeExtension<AppColors> {
   /// [scheme]. Used as the safety-net fallback when no authored [AppColors] is
   /// installed (see [AppColorsX.appColors]).
   factory AppColors.dark(ColorScheme scheme) => AppColors(
-        iron: IronTheme.fromScheme(scheme),
-        statusRunning: StatusPalette.connected,
-        statusConnecting: StatusPalette.connecting,
-        statusOff: StatusPalette.off,
-        warning: const Color(0xFFE3A13C),
-        routeProxy: scheme.primary,
-        routeDirect: scheme.onSurfaceVariant,
-        routeBlocked: scheme.error,
-        routeDpi: const Color(0xFFB8860B), // amber (dark goldenrod)
-        logError: scheme.error,
-        logWarn: const Color(0xFFE3A13C),
-        logInfo: scheme.primary,
-        logTrace: scheme.outline,
-        connectionPalette: const [
-          Color(0xFF80CBC4), // teal
-          Color(0xFFFFCC80), // amber
-          Color(0xFFF48FB1), // pink
-          Color(0xFFA5D6A7), // green
-          Color(0xFF90CAF9), // blue
-          Color(0xFFCE93D8), // purple
-          Color(0xFFFFAB91), // deep orange
-          Color(0xFF9FA8DA), // indigo
-        ],
-      );
+    iron: IronTheme.fromScheme(scheme),
+    statusRunning: StatusPalette.connected,
+    statusConnecting: StatusPalette.connecting,
+    statusOff: StatusPalette.off,
+    warning: const Color(0xFFE3A13C),
+    routeProxy: scheme.primary,
+    routeDirect: scheme.onSurfaceVariant,
+    routeBlocked: scheme.error,
+    routeDpi: const Color(0xFFB8860B), // amber (dark goldenrod)
+    logError: scheme.error,
+    logWarn: const Color(0xFFE3A13C),
+    logInfo: scheme.primary,
+    logTrace: scheme.outline,
+    connectionPalette: const [
+      Color(0xFF80CBC4), // teal
+      Color(0xFFFFCC80), // amber
+      Color(0xFFF48FB1), // pink
+      Color(0xFFA5D6A7), // green
+      Color(0xFF90CAF9), // blue
+      Color(0xFFCE93D8), // purple
+      Color(0xFFFFAB91), // deep orange
+      Color(0xFF9FA8DA), // indigo
+    ],
+  );
 
   /// Picks the connection-palette colour for a connection [id] — stable within
   /// a run (same id → same tint).
@@ -224,23 +232,22 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? logInfo,
     Color? logTrace,
     List<Color>? connectionPalette,
-  }) =>
-      AppColors(
-        iron: iron ?? this.iron,
-        statusRunning: statusRunning ?? this.statusRunning,
-        statusConnecting: statusConnecting ?? this.statusConnecting,
-        statusOff: statusOff ?? this.statusOff,
-        warning: warning ?? this.warning,
-        routeProxy: routeProxy ?? this.routeProxy,
-        routeDirect: routeDirect ?? this.routeDirect,
-        routeBlocked: routeBlocked ?? this.routeBlocked,
-        routeDpi: routeDpi ?? this.routeDpi,
-        logError: logError ?? this.logError,
-        logWarn: logWarn ?? this.logWarn,
-        logInfo: logInfo ?? this.logInfo,
-        logTrace: logTrace ?? this.logTrace,
-        connectionPalette: connectionPalette ?? this.connectionPalette,
-      );
+  }) => AppColors(
+    iron: iron ?? this.iron,
+    statusRunning: statusRunning ?? this.statusRunning,
+    statusConnecting: statusConnecting ?? this.statusConnecting,
+    statusOff: statusOff ?? this.statusOff,
+    warning: warning ?? this.warning,
+    routeProxy: routeProxy ?? this.routeProxy,
+    routeDirect: routeDirect ?? this.routeDirect,
+    routeBlocked: routeBlocked ?? this.routeBlocked,
+    routeDpi: routeDpi ?? this.routeDpi,
+    logError: logError ?? this.logError,
+    logWarn: logWarn ?? this.logWarn,
+    logInfo: logInfo ?? this.logInfo,
+    logTrace: logTrace ?? this.logTrace,
+    connectionPalette: connectionPalette ?? this.connectionPalette,
+  );
 
   @override
   AppColors lerp(ThemeExtension<AppColors>? other, double t) {
@@ -248,7 +255,11 @@ class AppColors extends ThemeExtension<AppColors> {
     return AppColors(
       iron: iron.lerp(other.iron, t),
       statusRunning: Color.lerp(statusRunning, other.statusRunning, t)!,
-      statusConnecting: Color.lerp(statusConnecting, other.statusConnecting, t)!,
+      statusConnecting: Color.lerp(
+        statusConnecting,
+        other.statusConnecting,
+        t,
+      )!,
       statusOff: Color.lerp(statusOff, other.statusOff, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
       routeProxy: Color.lerp(routeProxy, other.routeProxy, t)!,

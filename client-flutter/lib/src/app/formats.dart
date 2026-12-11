@@ -10,7 +10,9 @@ String formatBytes(int bytes) {
     value /= 1024;
     unit++;
   }
-  return unit == 0 ? '$bytes ${units[0]}' : '${value.toStringAsFixed(1)} ${units[unit]}';
+  return unit == 0
+      ? '$bytes ${units[0]}'
+      : '${value.toStringAsFixed(1)} ${units[unit]}';
 }
 
 /// Bytes-per-second with the same scaling.

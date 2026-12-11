@@ -37,17 +37,39 @@ typedef RunAs = FutureOr<int> Function(String executable, String arguments);
 /// value itself carries the failure code.
 final class _Shell32 {
   _Shell32._(DynamicLibrary lib)
-      : shellExecuteW = lib.lookupFunction<
-            IntPtr Function(IntPtr, Pointer<Utf16>, Pointer<Utf16>,
-                Pointer<Utf16>, Pointer<Utf16>, Int32),
-            int Function(int, Pointer<Utf16>, Pointer<Utf16>, Pointer<Utf16>,
-                Pointer<Utf16>, int)>('ShellExecuteW');
+    : shellExecuteW = lib
+          .lookupFunction<
+            IntPtr Function(
+              IntPtr,
+              Pointer<Utf16>,
+              Pointer<Utf16>,
+              Pointer<Utf16>,
+              Pointer<Utf16>,
+              Int32,
+            ),
+            int Function(
+              int,
+              Pointer<Utf16>,
+              Pointer<Utf16>,
+              Pointer<Utf16>,
+              Pointer<Utf16>,
+              int,
+            )
+          >('ShellExecuteW');
 
-  static final _Shell32 instance =
-      _Shell32._(DynamicLibrary.open('shell32.dll'));
+  static final _Shell32 instance = _Shell32._(
+    DynamicLibrary.open('shell32.dll'),
+  );
 
-  final int Function(int, Pointer<Utf16>, Pointer<Utf16>, Pointer<Utf16>,
-      Pointer<Utf16>, int) shellExecuteW;
+  final int Function(
+    int,
+    Pointer<Utf16>,
+    Pointer<Utf16>,
+    Pointer<Utf16>,
+    Pointer<Utf16>,
+    int,
+  )
+  shellExecuteW;
 }
 
 /// Launches [executable] with [arguments] elevated —
@@ -78,8 +100,14 @@ int _shellExecute(String executable, String arguments) {
   final file = executable.toNativeUtf16();
   final params = arguments.toNativeUtf16();
   try {
-    return _Shell32.instance
-        .shellExecuteW(0, verb, file, params, nullptr, _swHide);
+    return _Shell32.instance.shellExecuteW(
+      0,
+      verb,
+      file,
+      params,
+      nullptr,
+      _swHide,
+    );
   } finally {
     calloc.free(verb);
     calloc.free(file);

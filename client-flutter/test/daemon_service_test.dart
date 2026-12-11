@@ -24,8 +24,12 @@ class _Runner {
   final calls = <String>[];
   bool hang = false;
 
-  Future<ProcessResult> call(String exe, List<String> args,
-      {Map<String, String>? environment, bool runInShell = false}) {
+  Future<ProcessResult> call(
+    String exe,
+    List<String> args, {
+    Map<String, String>? environment,
+    bool runInShell = false,
+  }) {
     final key = '$exe ${args.join(' ')}';
     calls.add(key);
     if (hang) return Completer<ProcessResult>().future;
@@ -42,12 +46,13 @@ const _systemctlShow =
 const _systemctlStart = 'systemctl start iron-link.service';
 
 /// `systemctl show` output as systemd prints it (its own property order).
-String _sd(
-        {String load = 'loaded',
-        required String active,
-        required String sub,
-        String result = 'success',
-        String restarts = '0'}) =>
+String _sd({
+  String load = 'loaded',
+  required String active,
+  required String sub,
+  String result = 'success',
+  String restarts = '0',
+}) =>
     'LoadState=$load\nActiveState=$active\nSubState=$sub\nResult=$result\nNRestarts=$restarts\n';
 
 final _sdStopped = _sd(active: 'inactive', sub: 'dead');
@@ -58,10 +63,11 @@ const _linuxEnv = {'IRON_LINK_SOCKET': _linuxSock};
 
 Future<ServiceReport> _linux(String show, {Object? cause}) =>
     probeDaemonService(
-        host: HostOs.linux,
-        run: _Runner({_systemctlShow: _r(0, show)}).call,
-        environment: _linuxEnv,
-        cause: cause);
+      host: HostOs.linux,
+      run: _Runner({_systemctlShow: _r(0, show)}).call,
+      environment: _linuxEnv,
+      cause: cause,
+    );
 
 // ---- macOS ----
 
@@ -72,7 +78,8 @@ const _plist = '/Library/LaunchDaemons/org.iron-link.daemon.plist';
 
 // `launchctl print system/org.iron-link.daemon` on the running service, as
 // printed (tabs; the coalition blocks carry their own `state = active`).
-const _lcRunning = 'system/org.iron-link.daemon = {\n'
+const _lcRunning =
+    'system/org.iron-link.daemon = {\n'
     '\tactive count = 1\n'
     '\tpath = /Library/LaunchDaemons/org.iron-link.daemon.plist\n'
     '\ttype = LaunchDaemon\n'
@@ -158,14 +165,18 @@ const _lcNotLoadedErr =
 
 const _macRoot = '/Users/administrator/Library/Application Support/iron-link';
 const _macSock = '$_macRoot/iron-link.sock';
-const _macEnv = {'IRON_LINK_CONFIG_DIR': _macRoot, 'IRON_LINK_SOCKET': _macSock};
+const _macEnv = {
+  'IRON_LINK_CONFIG_DIR': _macRoot,
+  'IRON_LINK_SOCKET': _macSock,
+};
 
 Future<ServiceReport> _mac(ProcessResult print, {bool plist = true}) =>
     probeDaemonService(
-        host: HostOs.macos,
-        run: _Runner({_launchctlPrint: print}).call,
-        environment: _macEnv,
-        exists: (p) => plist && p == _plist);
+      host: HostOs.macos,
+      run: _Runner({_launchctlPrint: print}).call,
+      environment: _macEnv,
+      exists: (p) => plist && p == _plist,
+    );
 
 // ---- Windows ----
 
@@ -175,7 +186,8 @@ const _pipe = r'\\.\pipe\iron-link';
 const _winEnv = {'SystemRoot': r'C:\Windows', 'IRON_LINK_SOCKET': _pipe};
 
 // `sc.exe query iron-link` output (CRLF; two spaces between code and word).
-const _scStopped = '\r\n'
+const _scStopped =
+    '\r\n'
     'SERVICE_NAME: iron-link\r\n'
     '        TYPE               : 10  WIN32_OWN_PROCESS\r\n'
     '        STATE              : 1  STOPPED\r\n'
@@ -183,7 +195,8 @@ const _scStopped = '\r\n'
     '        SERVICE_EXIT_CODE  : 0  (0x0)\r\n'
     '        CHECKPOINT         : 0x0\r\n'
     '        WAIT_HINT          : 0x0\r\n';
-const _scRunningRu = '\r\n'
+const _scRunningRu =
+    '\r\n'
     'Имя_службы: iron-link\r\n'
     '        Тип                : 10  WIN32_OWN_PROCESS\r\n'
     '        Состояние          : 4  RUNNING\r\n'
@@ -192,7 +205,8 @@ const _scRunningRu = '\r\n'
     '        Код_выхода_службы  : 0  (0x0)\r\n'
     '        Контрольная_точка  : 0x0\r\n'
     '        Ожидание           : 0x0\r\n';
-const _scStartPending = '\r\n'
+const _scStartPending =
+    '\r\n'
     'SERVICE_NAME: iron-link\r\n'
     '        TYPE               : 10  WIN32_OWN_PROCESS\r\n'
     '        STATE              : 2  START_PENDING\r\n'
@@ -207,40 +221,58 @@ const _scNotInstalled =
     'The specified service does not exist as an installed service.\r\n'
     '\r\n';
 
-Future<ServiceReport> _win(ProcessResult query,
-        {bool sc = true, bool daemonExe = true}) =>
-    probeDaemonService(
-        host: HostOs.windows,
-        run: _Runner({_scQuery: query}).call,
-        environment: _winEnv,
-        exists: (p) =>
-            (sc && p == _sc) || (daemonExe && p.endsWith('iron-link-daemon.exe')));
+Future<ServiceReport> _win(
+  ProcessResult query, {
+  bool sc = true,
+  bool daemonExe = true,
+}) => probeDaemonService(
+  host: HostOs.windows,
+  run: _Runner({_scQuery: query}).call,
+  environment: _winEnv,
+  exists: (p) =>
+      (sc && p == _sc) || (daemonExe && p.endsWith('iron-link-daemon.exe')),
+);
 
 void main() {
   group('probe: Linux (systemd)', () {
     test('not-found → not installed, no button', () async {
-      final rep = await _linux(_sd(load: 'not-found', active: 'inactive', sub: 'dead'));
+      final rep = await _linux(
+        _sd(load: 'not-found', active: 'inactive', sub: 'dead'),
+      );
       expect(rep.state, ServiceState.notInstalled);
       expect(rep.canStart, isFalse);
-      expect(rep.detail,
-          'No iron-link service is installed. Start the daemon by hand: sudo iron-link-daemon');
+      expect(
+        rep.detail,
+        'No iron-link service is installed. Start the daemon by hand: sudo iron-link-daemon',
+      );
     });
 
     test('masked → stopped, no button', () async {
-      final rep = await _linux(_sd(load: 'masked', active: 'inactive', sub: 'dead'));
+      final rep = await _linux(
+        _sd(load: 'masked', active: 'inactive', sub: 'dead'),
+      );
       expect(rep.state, ServiceState.stopped);
       expect(rep.canStart, isFalse);
-      expect(rep.detail,
-          'The iron-link service is masked. Unmask it: sudo systemctl unmask iron-link');
+      expect(
+        rep.detail,
+        'The iron-link service is masked. Unmask it: sudo systemctl unmask iron-link',
+      );
     });
 
     test('bad-setting / error → unknown, names the load state', () async {
-      var rep = await _linux(_sd(load: 'bad-setting', active: 'inactive', sub: 'dead'));
+      var rep = await _linux(
+        _sd(load: 'bad-setting', active: 'inactive', sub: 'dead'),
+      );
       expect(rep.state, ServiceState.unknown);
-      expect(rep.detail,
-          'The iron-link unit file failed to load (bad-setting). See: systemctl status iron-link');
+      expect(
+        rep.detail,
+        'The iron-link unit file failed to load (bad-setting). See: systemctl status iron-link',
+      );
       rep = await _linux(_sd(load: 'error', active: 'inactive', sub: 'dead'));
-      expect(rep.detail, startsWith('The iron-link unit file failed to load (error).'));
+      expect(
+        rep.detail,
+        startsWith('The iron-link unit file failed to load (error).'),
+      );
     });
 
     test('inactive, clean → stopped with Start', () async {
@@ -250,24 +282,42 @@ void main() {
       expect(rep.detail, 'The iron-link service is stopped.');
     });
 
-    test('failed with a result → stopped with Start and the last result',
-        () async {
-      final rep = await _linux(_sd(
-          active: 'failed', sub: 'failed', result: 'start-limit-hit', restarts: '5'));
-      expect(rep.state, ServiceState.stopped);
-      expect(rep.canStart, isTrue);
-      expect(rep.detail,
-          'The iron-link service is stopped. Last run ended with start-limit-hit after 5 restarts.');
-    });
+    test(
+      'failed with a result → stopped with Start and the last result',
+      () async {
+        final rep = await _linux(
+          _sd(
+            active: 'failed',
+            sub: 'failed',
+            result: 'start-limit-hit',
+            restarts: '5',
+          ),
+        );
+        expect(rep.state, ServiceState.stopped);
+        expect(rep.canStart, isTrue);
+        expect(
+          rep.detail,
+          'The iron-link service is stopped. Last run ended with start-limit-hit after 5 restarts.',
+        );
+      },
+    );
 
     test('auto-restart (queued too) → starting, no button', () async {
       for (final sub in ['auto-restart', 'auto-restart-queued']) {
-        final rep = await _linux(_sd(
-            active: 'activating', sub: sub, result: 'exit-code', restarts: '3'));
+        final rep = await _linux(
+          _sd(
+            active: 'activating',
+            sub: sub,
+            result: 'exit-code',
+            restarts: '3',
+          ),
+        );
         expect(rep.state, ServiceState.starting);
         expect(rep.canStart, isFalse);
-        expect(rep.detail,
-            'The iron-link service keeps restarting (3 restarts, last result exit-code). See: journalctl -u iron-link');
+        expect(
+          rep.detail,
+          'The iron-link service keeps restarting (3 restarts, last result exit-code). See: journalctl -u iron-link',
+        );
       }
     });
 
@@ -280,40 +330,54 @@ void main() {
     });
 
     test('deactivating → stopping, no button', () async {
-      final rep = await _linux(_sd(active: 'deactivating', sub: 'stop-sigterm'));
+      final rep = await _linux(
+        _sd(active: 'deactivating', sub: 'stop-sigterm'),
+      );
       expect(rep.state, ServiceState.stopped);
       expect(rep.canStart, isFalse);
       expect(rep.detail, 'The iron-link service is stopping.');
     });
 
-    test('active: the cause tells the running-but-unreachable cases apart',
-        () async {
+    test('active: the cause tells the running-but-unreachable cases apart', () async {
       const eacces = SocketException('connect', osError: OSError('', 13));
       const refused = SocketException('connect', osError: OSError('', 111));
       var rep = await _linux(_sdRunning, cause: eacces);
       expect(rep.state, ServiceState.running);
       expect(rep.canStart, isFalse);
-      expect(rep.detail,
-          'The service is running but this user cannot open its socket. Add yourself to the iron-link group (sudo gpasswd -a \$USER iron-link) and log in again.');
+      expect(
+        rep.detail,
+        'The service is running but this user cannot open its socket. Add yourself to the iron-link group (sudo gpasswd -a \$USER iron-link) and log in again.',
+      );
 
       rep = await _linux(_sdRunning, cause: refused);
-      expect(rep.detail,
-          'A stale socket file at $_linuxSock shadows the running service. Remove it: rm $_linuxSock');
+      expect(
+        rep.detail,
+        'A stale socket file at $_linuxSock shadows the running service. Remove it: rm $_linuxSock',
+      );
 
       rep = await _linux(_sdRunning, cause: TimeoutException('connect'));
-      expect(rep.detail,
-          'The service is running but $_linuxSock is unreachable. See: journalctl -u iron-link');
+      expect(
+        rep.detail,
+        'The service is running but $_linuxSock is unreachable. See: journalctl -u iron-link',
+      );
       rep = await _linux(_sdRunning);
-      expect(rep.detail,
-          'The service is running but $_linuxSock is unreachable. See: journalctl -u iron-link');
+      expect(
+        rep.detail,
+        'The service is running but $_linuxSock is unreachable. See: journalctl -u iron-link',
+      );
     });
 
     test('systemctl missing → unknown with a fallback', () async {
       final rep = await probeDaemonService(
-          host: HostOs.linux, run: _Runner({}).call, environment: _linuxEnv);
+        host: HostOs.linux,
+        run: _Runner({}).call,
+        environment: _linuxEnv,
+      );
       expect(rep.state, ServiceState.unknown);
-      expect(rep.detail,
-          'Cannot query the iron-link service. See: systemctl status iron-link');
+      expect(
+        rep.detail,
+        'Cannot query the iron-link service. See: systemctl status iron-link',
+      );
     });
 
     // A widget test only for its fake clock: the 5 s probe timeout elapses
@@ -321,15 +385,20 @@ void main() {
     testWidgets('a hung probe → unknown after the timeout', (tester) async {
       final runner = _Runner({})..hang = true;
       final report = probeDaemonService(
-          host: HostOs.linux, run: runner.call, environment: _linuxEnv);
+        host: HostOs.linux,
+        run: runner.call,
+        environment: _linuxEnv,
+      );
       await tester.pump(const Duration(seconds: 6));
       expect((await report).state, ServiceState.unknown);
     });
   });
 
   group('start: Linux (systemd)', () {
-    Future<StartResult> start(ProcessResult r) =>
-        startDaemonService(host: HostOs.linux, run: _Runner({_systemctlStart: r}).call);
+    Future<StartResult> start(ProcessResult r) => startDaemonService(
+      host: HostOs.linux,
+      run: _Runner({_systemctlStart: r}).call,
+    );
 
     test('exit 0 → launched', () async {
       expect(await start(_r(0, '')), (StartOutcome.launched, ''));
@@ -337,34 +406,64 @@ void main() {
 
     test('a dismissed polkit dialog → cancelled', () async {
       expect(
-          await start(_r(1, '', 'Failed to start iron-link.service: Access denied\n')),
-          (StartOutcome.cancelled, ''));
+        await start(
+          _r(1, '', 'Failed to start iron-link.service: Access denied\n'),
+        ),
+        (StartOutcome.cancelled, ''),
+      );
     });
 
     test('no authentication agent → failed with the sudo fallback', () async {
       const want = (
         StartOutcome.failed,
-        'No authentication agent is available. Run: sudo systemctl start iron-link'
+        'No authentication agent is available. Run: sudo systemctl start iron-link',
       );
       expect(
-          await start(_r(1, '',
-              'Failed to start iron-link.service: Interactive authentication required.\n')),
-          want);
+        await start(
+          _r(
+            1,
+            '',
+            'Failed to start iron-link.service: Interactive authentication required.\n',
+          ),
+        ),
+        want,
+      );
       expect(
-          await start(_r(1, '',
-              'Failed to start iron-link.service: org.freedesktop.DBus.Error.InteractiveAuthorizationRequired\n')),
-          want);
+        await start(
+          _r(
+            1,
+            '',
+            'Failed to start iron-link.service: org.freedesktop.DBus.Error.InteractiveAuthorizationRequired\n',
+          ),
+        ),
+        want,
+      );
     });
 
     test('any other error → failed with systemctl\'s text', () async {
       expect(
-          await start(_r(1, '', 'Failed to start iron-link.service: Unit iron-link.service not found.\n')),
-          (StartOutcome.failed, 'Failed to start iron-link.service: Unit iron-link.service not found.'));
+        await start(
+          _r(
+            1,
+            '',
+            'Failed to start iron-link.service: Unit iron-link.service not found.\n',
+          ),
+        ),
+        (
+          StartOutcome.failed,
+          'Failed to start iron-link.service: Unit iron-link.service not found.',
+        ),
+      );
     });
 
     test('systemctl missing → failed', () async {
-      expect(await startDaemonService(host: HostOs.linux, run: _Runner({}).call),
-          (StartOutcome.failed, 'Cannot run systemctl. Run: sudo systemctl start iron-link'));
+      expect(
+        await startDaemonService(host: HostOs.linux, run: _Runner({}).call),
+        (
+          StartOutcome.failed,
+          'Cannot run systemctl. Run: sudo systemctl start iron-link',
+        ),
+      );
     });
   });
 
@@ -380,111 +479,158 @@ void main() {
       final rep = await _mac(_r(113, '', _lcNotLoadedErr), plist: false);
       expect(rep.state, ServiceState.notInstalled);
       expect(rep.canStart, isFalse);
-      expect(rep.detail,
-          'The daemon is not installed. Run install.sh from the downloaded bundle.');
+      expect(
+        rep.detail,
+        'The daemon is not installed. Run install.sh from the downloaded bundle.',
+      );
     });
 
     test('running: the nested coalition state lines are ignored', () async {
       final rep = await _mac(_r(0, _lcRunning));
       expect(rep.state, ServiceState.running);
       expect(rep.canStart, isFalse);
-      expect(rep.detail,
-          'launchd reports the daemon running (pid 10526) but $_macSock is unreachable. See: $_macRoot/daemon.log');
+      expect(
+        rep.detail,
+        'launchd reports the daemon running (pid 10526) but $_macSock is unreachable. See: $_macRoot/daemon.log',
+      );
     });
 
     test('not running → stopped with Start and the exit code', () async {
       final rep = await _mac(_r(0, _lcNotRunning));
       expect(rep.state, ServiceState.stopped);
       expect(rep.canStart, isTrue);
-      expect(rep.detail,
-          'The daemon is loaded but not running (last exit code 1).');
+      expect(
+        rep.detail,
+        'The daemon is loaded but not running (last exit code 1).',
+      );
     });
 
     test('spawn scheduled / EX_CONFIG → missing binary, no button', () async {
       // Together, and each on its own.
       for (final out in [
         _lcSpawnScheduled,
-        _lcNotRunning.replaceFirst('last exit code = 1', 'last exit code = 78: EX_CONFIG'),
-        _lcNotRunning.replaceFirst('state = not running', 'state = spawn scheduled'),
+        _lcNotRunning.replaceFirst(
+          'last exit code = 1',
+          'last exit code = 78: EX_CONFIG',
+        ),
+        _lcNotRunning.replaceFirst(
+          'state = not running',
+          'state = spawn scheduled',
+        ),
       ]) {
         final rep = await _mac(_r(0, out));
         expect(rep.state, ServiceState.stopped);
         expect(rep.canStart, isFalse);
-        expect(rep.detail,
-            'The daemon binary is missing at /usr/local/bin/iron-link-daemon. Run install.sh again.');
+        expect(
+          rep.detail,
+          'The daemon binary is missing at /usr/local/bin/iron-link-daemon. Run install.sh again.',
+        );
       }
     });
 
     test('a penalty-boxed service is the missing binary too', () async {
-      final rep = await _mac(_r(
+      final rep = await _mac(
+        _r(
           0,
-          _lcNotRunning.replaceFirst('inferred program\n',
-              'inferred program | penalty box\n')));
+          _lcNotRunning.replaceFirst(
+            'inferred program\n',
+            'inferred program | penalty box\n',
+          ),
+        ),
+      );
       expect(rep.canStart, isFalse);
       expect(rep.detail, startsWith('The daemon binary is missing at'));
     });
 
     test('an unexpected state → unknown with the raw state', () async {
-      final rep = await _mac(_r(
-          0, _lcRunning.replaceFirst('\tstate = running\n', '\tstate = waiting\n')));
+      final rep = await _mac(
+        _r(
+          0,
+          _lcRunning.replaceFirst('\tstate = running\n', '\tstate = waiting\n'),
+        ),
+      );
       expect(rep.state, ServiceState.unknown);
       expect(rep.detail, 'launchd reports the daemon as "waiting".');
     });
 
     test('launchctl missing or failing → unknown with a fallback', () async {
       var rep = await probeDaemonService(
-          host: HostOs.macos, run: _Runner({}).call, environment: _macEnv);
+        host: HostOs.macos,
+        run: _Runner({}).call,
+        environment: _macEnv,
+      );
       expect(rep.state, ServiceState.unknown);
-      expect(rep.detail,
-          'Cannot query launchd. See: launchctl print system/org.iron-link.daemon');
+      expect(
+        rep.detail,
+        'Cannot query launchd. See: launchctl print system/org.iron-link.daemon',
+      );
       rep = await _mac(_r(1, '', 'Unrecognized target specifier.\n'));
       expect(rep.state, ServiceState.unknown);
-      expect(rep.detail,
-          'Cannot query launchd (launchctl print exited 1). See: launchctl print system/org.iron-link.daemon');
+      expect(
+        rep.detail,
+        'Cannot query launchd (launchctl print exited 1). See: launchctl print system/org.iron-link.daemon',
+      );
     });
   });
 
   group('start: macOS (osascript)', () {
     test('one osascript call, the script as one argv element', () async {
       final runner = _Runner({_osascript: _r(0, '')});
-      expect(await startDaemonService(host: HostOs.macos, run: runner.call),
-          (StartOutcome.launched, ''));
+      expect(await startDaemonService(host: HostOs.macos, run: runner.call), (
+        StartOutcome.launched,
+        '',
+      ));
       expect(runner.calls, [_osascript]);
     });
 
     Future<StartResult> start(String stderr) => startDaemonService(
-        host: HostOs.macos, run: _Runner({_osascript: _r(1, '', stderr)}).call);
+      host: HostOs.macos,
+      run: _Runner({_osascript: _r(1, '', stderr)}).call,
+    );
 
     test('-128 → cancelled', () async {
-      expect(await start('0:271: execution error: User canceled. (-128)\n'),
-          (StartOutcome.cancelled, ''));
+      expect(await start('0:271: execution error: User canceled. (-128)\n'), (
+        StartOutcome.cancelled,
+        '',
+      ));
     });
 
     test('no dialog possible → failed with the Terminal fallback', () async {
       const want = (
         StartOutcome.failed,
-        'No admin dialog is available. Run in Terminal: sudo launchctl bootstrap system /Library/LaunchDaemons/org.iron-link.daemon.plist'
+        'No admin dialog is available. Run in Terminal: sudo launchctl bootstrap system /Library/LaunchDaemons/org.iron-link.daemon.plist',
       );
       expect(
-          await start('0:271: execution error: No user interaction allowed. (-1713)\n'),
-          want);
+        await start(
+          '0:271: execution error: No user interaction allowed. (-1713)\n',
+        ),
+        want,
+      );
       expect(
-          await start('0:271: execution error: No user interaction allowed. (-60007)\n'),
-          want);
+        await start(
+          '0:271: execution error: No user interaction allowed. (-60007)\n',
+        ),
+        want,
+      );
     });
 
     test('any other error → failed with its message', () async {
       expect(
-          await start(
-              '0:271: execution error: Bootstrap failed: 5: Input/output error (1)\n'),
-          (StartOutcome.failed, 'Bootstrap failed: 5: Input/output error'));
+        await start(
+          '0:271: execution error: Bootstrap failed: 5: Input/output error (1)\n',
+        ),
+        (StartOutcome.failed, 'Bootstrap failed: 5: Input/output error'),
+      );
     });
 
     test('osascript missing → failed', () async {
-      expect(await startDaemonService(host: HostOs.macos, run: _Runner({}).call), (
-        StartOutcome.failed,
-        'Cannot run osascript. Run in Terminal: sudo launchctl bootstrap system /Library/LaunchDaemons/org.iron-link.daemon.plist'
-      ));
+      expect(
+        await startDaemonService(host: HostOs.macos, run: _Runner({}).call),
+        (
+          StartOutcome.failed,
+          'Cannot run osascript. Run in Terminal: sudo launchctl bootstrap system /Library/LaunchDaemons/org.iron-link.daemon.plist',
+        ),
+      );
     });
   });
 
@@ -492,31 +638,42 @@ void main() {
     test('no sc.exe → unknown with the elevated-prompt fallback', () async {
       final rep = await _win(_r(0, _scStopped), sc: false);
       expect(rep.state, ServiceState.unknown);
-      expect(rep.detail,
-          'Cannot query the iron-link service (sc.exe not found). Start it from an elevated prompt: sc start iron-link');
+      expect(
+        rep.detail,
+        'Cannot query the iron-link service (sc.exe not found). Start it from an elevated prompt: sc start iron-link',
+      );
     });
 
-    test('sc.exe failing to run → unknown with the elevated-prompt fallback',
-        () async {
-      final rep = await probeDaemonService(
+    test(
+      'sc.exe failing to run → unknown with the elevated-prompt fallback',
+      () async {
+        final rep = await probeDaemonService(
           host: HostOs.windows,
           run: _Runner({}).call,
           environment: _winEnv,
-          exists: (_) => true);
-      expect(rep.state, ServiceState.unknown);
-      expect(rep.detail,
-          'Cannot query the iron-link service. Start it from an elevated prompt: sc start iron-link');
-    });
+          exists: (_) => true,
+        );
+        expect(rep.state, ServiceState.unknown);
+        expect(
+          rep.detail,
+          'Cannot query the iron-link service. Start it from an elevated prompt: sc start iron-link',
+        );
+      },
+    );
 
     test('exit 1060 → not installed', () async {
       final rep = await _win(_r(1060, _scNotInstalled));
       expect(rep.state, ServiceState.notInstalled);
       expect(rep.canStart, isFalse);
-      expect(rep.detail,
-          'The iron-link service is not installed. Run the installer again.');
+      expect(
+        rep.detail,
+        'The iron-link service is not installed. Run the installer again.',
+      );
       // Old builds exited 0 and only printed the failure.
-      expect((await _win(_r(0, _scNotInstalled))).state,
-          ServiceState.notInstalled);
+      expect(
+        (await _win(_r(0, _scNotInstalled))).state,
+        ServiceState.notInstalled,
+      );
     });
 
     test('exit 5 → unknown (access denied)', () async {
@@ -525,75 +682,100 @@ void main() {
       expect(rep.detail, 'Cannot query the iron-link service (access denied).');
     });
 
-    test('STOPPED with the daemon exe in place → stopped with Start',
-        () async {
+    test('STOPPED with the daemon exe in place → stopped with Start', () async {
       final rep = await _win(_r(0, _scStopped));
       expect(rep.state, ServiceState.stopped);
       expect(rep.canStart, isTrue);
-      expect(rep.detail,
-          'The iron-link service is stopped. It may have missed its start window at boot.');
+      expect(
+        rep.detail,
+        'The iron-link service is stopped. It may have missed its start window at boot.',
+      );
     });
 
-    test('STOPPED without the daemon exe → no button, names the path',
-        () async {
-      final rep = await _win(_r(0, _scStopped), daemonExe: false);
-      expect(rep.state, ServiceState.stopped);
-      expect(rep.canStart, isFalse);
-      expect(rep.detail, startsWith('The daemon binary is missing at '));
-      expect(rep.detail, contains('iron-link-daemon.exe. An antivirus may'));
-    });
+    test(
+      'STOPPED without the daemon exe → no button, names the path',
+      () async {
+        final rep = await _win(_r(0, _scStopped), daemonExe: false);
+        expect(rep.state, ServiceState.stopped);
+        expect(rep.canStart, isFalse);
+        expect(rep.detail, startsWith('The daemon binary is missing at '));
+        expect(rep.detail, contains('iron-link-daemon.exe. An antivirus may'));
+      },
+    );
 
     test('RUNNING on a Russian locale → running, no button', () async {
       final rep = await _win(_r(0, _scRunningRu));
       expect(rep.state, ServiceState.running);
       expect(rep.canStart, isFalse);
-      expect(rep.detail,
-          'The service is running but the pipe $_pipe is unreachable. See: %APPDATA%\\iron-link\\daemon.log');
+      expect(
+        rep.detail,
+        'The service is running but the pipe $_pipe is unreachable. See: %APPDATA%\\iron-link\\daemon.log',
+      );
     });
 
-    test('START_PENDING / CONTINUE_PENDING → starting; STOP_PENDING → stopping',
-        () async {
-      var rep = await _win(_r(0, _scStartPending));
-      expect(rep.state, ServiceState.starting);
-      expect(rep.detail, 'The iron-link service is starting.');
-      rep = await _win(_r(
-          0, _scStartPending.replaceFirst('2  START_PENDING', '5  CONTINUE_PENDING')));
-      expect(rep.state, ServiceState.starting);
-      expect(rep.detail, 'The iron-link service is starting.');
-      rep = await _win(
-          _r(0, _scStartPending.replaceFirst('2  START_PENDING', '3  STOP_PENDING')));
-      expect(rep.state, ServiceState.stopped);
-      expect(rep.canStart, isFalse);
-      expect(rep.detail, 'The iron-link service is stopping.');
-    });
+    test(
+      'START_PENDING / CONTINUE_PENDING → starting; STOP_PENDING → stopping',
+      () async {
+        var rep = await _win(_r(0, _scStartPending));
+        expect(rep.state, ServiceState.starting);
+        expect(rep.detail, 'The iron-link service is starting.');
+        rep = await _win(
+          _r(
+            0,
+            _scStartPending.replaceFirst(
+              '2  START_PENDING',
+              '5  CONTINUE_PENDING',
+            ),
+          ),
+        );
+        expect(rep.state, ServiceState.starting);
+        expect(rep.detail, 'The iron-link service is starting.');
+        rep = await _win(
+          _r(
+            0,
+            _scStartPending.replaceFirst('2  START_PENDING', '3  STOP_PENDING'),
+          ),
+        );
+        expect(rep.state, ServiceState.stopped);
+        expect(rep.canStart, isFalse);
+        expect(rep.detail, 'The iron-link service is stopping.');
+      },
+    );
 
     test('PAUSED → unknown with the keyword', () async {
-      final rep = await _win(_r(
-          0, _scStopped.replaceFirst('1  STOPPED', '7  PAUSED')));
+      final rep = await _win(
+        _r(0, _scStopped.replaceFirst('1  STOPPED', '7  PAUSED')),
+      );
       expect(rep.state, ServiceState.unknown);
       expect(rep.detail, 'The iron-link service is PAUSED.');
     });
   });
 
   group('start: Windows (ShellExecute runas)', () {
-    test('elevates sc.exe start; the return code maps to the outcome',
-        () async {
-      final calls = <String>[];
-      Future<StartResult> start(int code) => startDaemonService(
+    test(
+      'elevates sc.exe start; the return code maps to the outcome',
+      () async {
+        final calls = <String>[];
+        Future<StartResult> start(int code) => startDaemonService(
           host: HostOs.windows,
           runAs: (exe, args) {
             calls.add('$exe|$args');
             return code;
-          });
-      expect(await start(42), (StartOutcome.launched, ''));
-      expect(await start(5), (StartOutcome.cancelled, ''));
-      expect(await start(2), (
-        StartOutcome.failed,
-        'Cannot start the service (ShellExecute code 2). Start it from an elevated prompt: sc start iron-link'
-      ));
-      // The root is the host's SystemRoot (or C:\Windows without one).
-      expect(calls, hasLength(3));
-      expect(calls, everyElement(endsWith(r'\System32\sc.exe|start iron-link')));
-    });
+          },
+        );
+        expect(await start(42), (StartOutcome.launched, ''));
+        expect(await start(5), (StartOutcome.cancelled, ''));
+        expect(await start(2), (
+          StartOutcome.failed,
+          'Cannot start the service (ShellExecute code 2). Start it from an elevated prompt: sc start iron-link',
+        ));
+        // The root is the host's SystemRoot (or C:\Windows without one).
+        expect(calls, hasLength(3));
+        expect(
+          calls,
+          everyElement(endsWith(r'\System32\sc.exe|start iron-link')),
+        );
+      },
+    );
   });
 }

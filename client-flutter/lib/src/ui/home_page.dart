@@ -197,8 +197,7 @@ class _HomePageState extends State<HomePage> {
             ListTile(
               leading: const Icon(Icons.bolt),
               title: const Text('Auto group'),
-              subtitle:
-                  const Text('A group that auto-picks the fastest node'),
+              subtitle: const Text('A group that auto-picks the fastest node'),
               onTap: () => Navigator.pop(context, 'group'),
             ),
           ],
@@ -228,15 +227,19 @@ class _HomePageState extends State<HomePage> {
       for (final n in dialable)
         if (n.subId != null) n.subId,
     };
-    final groupableSubs =
-        subs.where((s) => groupableSubIds.contains(s.id)).toList();
+    final groupableSubs = subs
+        .where((s) => groupableSubIds.contains(s.id))
+        .toList();
     if (dialable.isEmpty && groupableSubs.isEmpty) {
       showSnack(context, 'Add nodes or a subscription first', error: true);
       return;
     }
     if (!await _ensureActiveProfile() || !mounted) return;
-    final spec = await promptGroupEditor(context,
-        dialable: dialable, subs: groupableSubs);
+    final spec = await promptGroupEditor(
+      context,
+      dialable: dialable,
+      subs: groupableSubs,
+    );
     if (spec == null || !mounted) return;
     if (await guardOk(context, () => widget.client.upsertGroup(spec))) {
       if (mounted) showSnack(context, 'Group created');
@@ -261,8 +264,9 @@ class _HomePageState extends State<HomePage> {
       for (final n in dialable)
         if (n.subId != null) n.subId,
     };
-    final editorSubs =
-        subs.where((s) => groupableSubIds.contains(s.id)).toList();
+    final editorSubs = subs
+        .where((s) => groupableSubIds.contains(s.id))
+        .toList();
     // Keep the group's own subscription selectable even if it currently has no
     // dialable members (so the dropdown can pre-select it without an assert).
     if (initial.mode == GroupMode.subscription &&
@@ -276,8 +280,12 @@ class _HomePageState extends State<HomePage> {
       }
     }
 
-    final spec = await promptGroupEditor(context,
-        dialable: dialable, subs: editorSubs, initial: initial);
+    final spec = await promptGroupEditor(
+      context,
+      dialable: dialable,
+      subs: editorSubs,
+      initial: initial,
+    );
     if (spec == null || !mounted) return;
     spec['id'] = group.id; // replace in place, keep identity
     if (await guardOk(context, () => widget.client.upsertGroup(spec))) {
@@ -495,10 +503,7 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     setState(() => _switching = node.id);
-    final name = await guard(
-      context,
-      () => widget.client.switchNode(node.id),
-    );
+    final name = await guard(context, () => widget.client.switchNode(node.id));
     if (name != null && mounted) {
       // live switch ok → persist the default too (one click = switch + default)
       await guardOk(context, () => widget.client.selectNode(node.id));
@@ -521,7 +526,8 @@ class _HomePageState extends State<HomePage> {
       if (r.format.isEmpty) {
         return '${r.name}: ${r.count} nodes (+${r.added} −${r.removed})';
       }
-      final line = '${r.name}: ${r.format} · ${r.entries} entries '
+      final line =
+          '${r.name}: ${r.format} · ${r.entries} entries '
           '→ ${r.count} nodes (+${r.added} −${r.removed})';
       return r.unrecognized > 0
           ? '$line · ${r.unrecognized} unrecognized'
@@ -671,9 +677,8 @@ class _HomePageState extends State<HomePage> {
                 child: Center(
                   child: Text(
                     'No nodes — add a share link or a subscription.',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: t.dim),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: t.dim),
                   ),
                 ),
               ),
@@ -730,10 +735,9 @@ class _HomePageState extends State<HomePage> {
             // A group has no endpoint to probe; only dialable nodes are tested.
             onPressed: nodes == null || !nodes.any((n) => !n.isGroup)
                 ? null
-                : () => _probe(nodes
-                    .where((n) => !n.isGroup)
-                    .map((n) => n.id)
-                    .toList()),
+                : () => _probe(
+                    nodes.where((n) => !n.isGroup).map((n) => n.id).toList(),
+                  ),
           ),
           const SizedBox(width: 8),
           IronButton(
@@ -754,7 +758,8 @@ class _HomePageState extends State<HomePage> {
     final liveId = widget.session.activeNodeLiveId;
     // By id (names may collide); a daemon predating the id gets the name.
     final isLive =
-        live != null && (liveId != null ? node.id == liveId : node.name == live);
+        live != null &&
+        (liveId != null ? node.id == liveId : node.name == live);
     final tooltip = isLive
         ? 'Live node'
         : widget.session.isRunning
@@ -780,9 +785,7 @@ class _HomePageState extends State<HomePage> {
         // static radio dot.
         ? _LivePulse(key: const ValueKey('live-node-mark'), color: circleColor)
         : Icon(
-            node.active
-                ? Icons.radio_button_checked
-                : Icons.radio_button_off,
+            node.active ? Icons.radio_button_checked : Icons.radio_button_off,
             color: circleColor,
           );
 
@@ -832,7 +835,8 @@ class _HomePageState extends State<HomePage> {
                       // protocol has them (QUIC protocols like hysteria2/tuic
                       // carry neither).
                       if (node.protocol.isNotEmpty) IronKindChip(node.protocol),
-                      if (node.transport.isNotEmpty) IronKindChip(node.transport),
+                      if (node.transport.isNotEmpty)
+                        IronKindChip(node.transport),
                       if (node.security.isNotEmpty) IronKindChip(node.security),
                       if (node.port != 0) IronKindChip(':${node.port}'),
                       if (node.coreOverride != null)
@@ -970,9 +974,8 @@ class _HomePageState extends State<HomePage> {
                       child: Text(
                         title,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.titleMedium?.copyWith(color: titleColor),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(color: titleColor),
                       ),
                     ),
                     if (!enabled) ...[
@@ -1001,9 +1004,8 @@ class _HomePageState extends State<HomePage> {
                   '${sub.nodeCount} ${sub.nodeCount == 1 ? 'node' : 'nodes'} · '
                   'updated ${formatTimestamp(sub.lastUpdated)}',
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: t.faint),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: t.faint),
                 ),
               ],
             ),
@@ -1091,9 +1093,8 @@ class _HomePageState extends State<HomePage> {
         padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
         child: Text(
           '(no nodes — refresh?)',
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: t.faint),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: t.faint),
         ),
       ),
     );
@@ -1126,10 +1127,10 @@ class _LivePulseState extends State<_LivePulse>
   }
 
   Widget _dot() => Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
-      );
+    width: 10,
+    height: 10,
+    decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1146,9 +1147,10 @@ class _LivePulseState extends State<_LivePulse>
           FadeTransition(
             opacity: Tween(begin: 0.5, end: 0.0).animate(_c),
             child: ScaleTransition(
-              scale: Tween(begin: 0.5, end: 1.6).animate(
-                CurvedAnimation(parent: _c, curve: Curves.easeOut),
-              ),
+              scale: Tween(
+                begin: 0.5,
+                end: 1.6,
+              ).animate(CurvedAnimation(parent: _c, curve: Curves.easeOut)),
               child: Container(
                 decoration: BoxDecoration(
                   color: widget.color,

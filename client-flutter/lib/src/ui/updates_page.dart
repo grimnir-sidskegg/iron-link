@@ -147,8 +147,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
           subtitle: 'About once a day; nothing installs by itself',
           trailing: IronSwitch(
             value: doc.autoUpdate,
-            onChanged:
-                enabled ? (v) => _set((d) => d.autoUpdate = v) : null,
+            onChanged: enabled ? (v) => _set((d) => d.autoUpdate = v) : null,
           ),
         ),
         IronSettingRow(
@@ -156,8 +155,9 @@ class _UpdatesPageState extends State<UpdatesPage> {
           subtitle: 'Reach the update manifest over the active session',
           trailing: IronSwitch(
             value: doc.updateViaTunnel,
-            onChanged:
-                enabled ? (v) => _set((d) => d.updateViaTunnel = v) : null,
+            onChanged: enabled
+                ? (v) => _set((d) => d.updateViaTunnel = v)
+                : null,
           ),
         ),
         IronSettingRow(
@@ -165,8 +165,9 @@ class _UpdatesPageState extends State<UpdatesPage> {
           subtitle: 'Reach it outside the tunnel when no session is up',
           trailing: IronSwitch(
             value: doc.updateViaDirect,
-            onChanged:
-                enabled ? (v) => _set((d) => d.updateViaDirect = v) : null,
+            onChanged: enabled
+                ? (v) => _set((d) => d.updateViaDirect = v)
+                : null,
           ),
         ),
         if (transportsOff)
@@ -217,24 +218,31 @@ class _UpdatesPageState extends State<UpdatesPage> {
                     if (offered != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 3),
-                        child: Text('${offered.latestVersion} available',
-                            style: small?.copyWith(
-                                color: t.accentStrong,
-                                fontWeight: FontWeight.w600)),
+                        child: Text(
+                          '${offered.latestVersion} available',
+                          style: small?.copyWith(
+                            color: t.accentStrong,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     if (st?.transport == 'disabled')
                       Padding(
                         padding: const EdgeInsets.only(top: 3),
                         child: Text(
-                            'Checks are disabled by the transport settings.',
-                            style: small?.copyWith(
-                                color: context.appColors.warning)),
+                          'Checks are disabled by the transport settings.',
+                          style: small?.copyWith(
+                            color: context.appColors.warning,
+                          ),
+                        ),
                       ),
                     if (err != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 3),
-                        child:
-                            Text(err, style: small?.copyWith(color: t.danger)),
+                        child: Text(
+                          err,
+                          style: small?.copyWith(color: t.danger),
+                        ),
                       ),
                   ],
                 ),
@@ -245,9 +253,10 @@ class _UpdatesPageState extends State<UpdatesPage> {
                   const Padding(
                     padding: EdgeInsets.all(8),
                     child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2)),
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   )
                 else
                   IronButton(

@@ -18,8 +18,11 @@ import 'package:iron_link_flutter/src/ui/widgets/motion.dart';
 import 'package:iron_link_flutter/src/wire/wire.dart';
 
 class _FakeClient extends DaemonClient {
-  _FakeClient({this.nodes = const [], this.subs = const [], this.running = false})
-      : super(endpoint: '/dev/null');
+  _FakeClient({
+    this.nodes = const [],
+    this.subs = const [],
+    this.running = false,
+  }) : super(endpoint: '/dev/null');
 
   final List<NodeInfo> nodes;
   final List<SubscriptionInfo> subs;
@@ -43,10 +46,10 @@ class _FakeClient extends DaemonClient {
   /// probe interval — the shape list_nodes cannot express).
   @override
   Future<Map<String, Object?>> getGroup(String group) async => {
-        'name': 'Auto',
-        'members': ['n1'],
-        'probe': {'interval_sec': 90},
-      };
+    'name': 'Auto',
+    'members': ['n1'],
+    'probe': {'interval_sec': 90},
+  };
 
   /// The full stored config get_node hands back for the read-only inspector.
   @override
@@ -97,22 +100,32 @@ class _FakeClient extends DaemonClient {
             CoreEntry(role: 'proxy', state: 'running'),
           ],
           activeNodeLive: liveNode,
-          activeNodeLiveId: liveNodeId)
+          activeNodeLiveId: liveNodeId,
+        )
       : const IdleResponse();
 }
 
 const tokyo = NodeInfo(id: 'n1', name: 'Tokyo');
 const osaka = NodeInfo(id: 'n2', name: 'Osaka', subId: 's1', active: true);
 const autoGroup = NodeInfo(
-    id: 'g1',
-    name: 'Auto',
-    kind: 'group',
-    members: ['n1', 'n2'],
-    active: true);
+  id: 'g1',
+  name: 'Auto',
+  kind: 'group',
+  members: ['n1', 'n2'],
+  active: true,
+);
 const mySub = SubscriptionInfo(
-    id: 's1', name: 'MySub', url: 'https://example.com/a', nodeCount: 1);
+  id: 's1',
+  name: 'MySub',
+  url: 'https://example.com/a',
+  nodeCount: 1,
+);
 const emptySub = SubscriptionInfo(
-    id: 's2', name: 'EmptySub', url: 'https://example.com/b', nodeCount: 0);
+  id: 's2',
+  name: 'EmptySub',
+  url: 'https://example.com/b',
+  nodeCount: 0,
+);
 
 /// Pumps HomePage over [client] in a viewport tall enough that the rows
 /// below the ~350 px status header actually get built by the lazy sliver.
@@ -123,13 +136,17 @@ Future<void> _pumpHome(WidgetTester tester, DaemonClient client) async {
   final session = DaemonSession(client); // no start() — passive
   addTearDown(session.dispose);
   await tester.pumpWidget(
-      MaterialApp(home: HomePage(client: client, session: session)));
+    MaterialApp(
+      home: HomePage(client: client, session: session),
+    ),
+  );
   await tester.pumpAndSettle(); // lets _load()'s canned futures land
 }
 
 void main() {
-  testWidgets('standalone nodes render above subscription groups',
-      (tester) async {
+  testWidgets('standalone nodes render above subscription groups', (
+    tester,
+  ) async {
     // Daemon order interleaves them: the grouped node comes first.
     final client = _FakeClient(nodes: [osaka, tokyo], subs: [mySub]);
     await _pumpHome(tester, client);
@@ -141,8 +158,9 @@ void main() {
     expect(headerY, lessThan(osakaY));
   });
 
-  testWidgets('tapping a subscription header collapses and re-expands it',
-      (tester) async {
+  testWidgets('tapping a subscription header collapses and re-expands it', (
+    tester,
+  ) async {
     final client = _FakeClient(nodes: [tokyo, osaka], subs: [mySub]);
     await _pumpHome(tester, client);
     expect(find.text('Osaka'), findsOneWidget);
@@ -178,8 +196,9 @@ void main() {
     expect(find.text('Pin to sing-box'), findsNothing);
   });
 
-  testWidgets('a group Details… reads its membership and probe via get_group',
-      (tester) async {
+  testWidgets('a group Details… reads its membership and probe via get_group', (
+    tester,
+  ) async {
     // autoGroup resolves members n1/n2 → Tokyo/Osaka; get_group's stored spec
     // carries the probe interval the list row cannot express.
     final client = _FakeClient(nodes: [tokyo, osaka, autoGroup]);
@@ -193,38 +212,47 @@ void main() {
     // The resolved member names and the stored probe tuning are shown read-only.
     expect(find.text('members (2)'), findsOneWidget);
     expect(
-        find.descendant(
-            of: find.byType(GroupDetailsDialog), matching: find.text('Tokyo')),
-        findsOneWidget);
+      find.descendant(
+        of: find.byType(GroupDetailsDialog),
+        matching: find.text('Tokyo'),
+      ),
+      findsOneWidget,
+    );
     expect(
-        find.descendant(
-            of: find.byType(GroupDetailsDialog), matching: find.text('Osaka')),
-        findsOneWidget);
+      find.descendant(
+        of: find.byType(GroupDetailsDialog),
+        matching: find.text('Osaka'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('90s'), findsOneWidget); // the get_group probe interval
     expect(find.text('Hand-picked nodes'), findsOneWidget);
   });
 
-  testWidgets('a node menu opens the read-only details inspector via get_node',
-      (tester) async {
-    final client = _FakeClient(nodes: [tokyo]);
-    await _pumpHome(tester, client);
+  testWidgets(
+    'a node menu opens the read-only details inspector via get_node',
+    (tester) async {
+      final client = _FakeClient(nodes: [tokyo]);
+      await _pumpHome(tester, client);
 
-    await tester.tap(find.byIcon(Icons.more_vert));
-    await tester.pumpAndSettle();
-    expect(find.text('Details…'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      expect(find.text('Details…'), findsOneWidget);
 
-    await tester.tap(find.text('Details…'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Details…'));
+      await tester.pumpAndSettle();
 
-    // get_node was fetched by name, and the inspector rendered its fields.
-    expect(client.gotNode, ['n1']);
-    expect(find.text('address'), findsOneWidget);
-    expect(find.text('198.51.100.7'), findsOneWidget);
-    expect(find.text('protocol'), findsOneWidget);
-  });
+      // get_node was fetched by name, and the inspector rendered its fields.
+      expect(client.gotNode, ['n1']);
+      expect(find.text('address'), findsOneWidget);
+      expect(find.text('198.51.100.7'), findsOneWidget);
+      expect(find.text('protocol'), findsOneWidget);
+    },
+  );
 
-  testWidgets('"Test all" skips groups (a group has no endpoint to probe)',
-      (tester) async {
+  testWidgets('"Test all" skips groups (a group has no endpoint to probe)', (
+    tester,
+  ) async {
     final client = _FakeClient(nodes: [tokyo, osaka, autoGroup]);
     await _pumpHome(tester, client);
 
@@ -235,8 +263,9 @@ void main() {
     expect(client.probed, isNot(contains('g1')));
   });
 
-  testWidgets("a subscription's latency test probes only its nodes",
-      (tester) async {
+  testWidgets("a subscription's latency test probes only its nodes", (
+    tester,
+  ) async {
     final client = _FakeClient(nodes: [tokyo, osaka], subs: [mySub, emptySub]);
     await _pumpHome(tester, client);
 
@@ -247,13 +276,21 @@ void main() {
     expect(client.probed, ['n2']);
     // A subscription with no nodes has nothing to probe.
     expect(
-        tester.widget<IronIconButton>(find.ancestor(
-            of: buttons.last, matching: find.byType(IronIconButton))).onPressed,
-        isNull);
+      tester
+          .widget<IronIconButton>(
+            find.ancestor(
+              of: buttons.last,
+              matching: find.byType(IronIconButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
   });
 
-  testWidgets('an active running group shows the live member badge',
-      (tester) async {
+  testWidgets('an active running group shows the live member badge', (
+    tester,
+  ) async {
     final client = _FakeClient(nodes: [autoGroup], running: true)
       ..liveNode = 'Frankfurt';
     final session = DaemonSession(client);
@@ -268,7 +305,10 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-        MaterialApp(home: HomePage(client: client, session: session)));
+      MaterialApp(
+        home: HomePage(client: client, session: session),
+      ),
+    );
     // The running StatusHeader animates forever, so pumpAndSettle would hang —
     // step fixed frames to let _load()'s canned futures land instead.
     for (var i = 0; i < 6; i++) {
@@ -279,8 +319,9 @@ void main() {
     expect(find.text('now: Frankfurt'), findsOneWidget);
   });
 
-  testWidgets('the New button offers building an auto group over the nodes',
-      (tester) async {
+  testWidgets('the New button offers building an auto group over the nodes', (
+    tester,
+  ) async {
     final client = _FakeClient(nodes: [tokyo, osaka], subs: [mySub]);
     await _pumpHome(tester, client);
 
@@ -295,11 +336,14 @@ void main() {
     // Name it, pick a node (Tokyo appears both in the list behind the dialog
     // and in the picker — scope to the dialog's checkbox tile).
     await tester.enterText(
-        find
-            .descendant(
-                of: find.byType(AlertDialog), matching: find.byType(TextField))
-            .first,
-        'My Auto');
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          )
+          .first,
+      'My Auto',
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Tokyo'));
     await tester.pumpAndSettle();
@@ -313,8 +357,9 @@ void main() {
     expect(spec.containsKey('all_of_sub'), isFalse);
   });
 
-  testWidgets('the group editor can target a whole subscription',
-      (tester) async {
+  testWidgets('the group editor can target a whole subscription', (
+    tester,
+  ) async {
     // osaka belongs to mySub, so mySub is a groupable all_of_sub target.
     final client = _FakeClient(nodes: [osaka], subs: [mySub]);
     await _pumpHome(tester, client);
@@ -329,11 +374,14 @@ void main() {
     await tester.tap(find.text('From a subscription'));
     await tester.pumpAndSettle();
     await tester.enterText(
-        find
-            .descendant(
-                of: find.byType(AlertDialog), matching: find.byType(TextField))
-            .first,
-        'Sub Auto');
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          )
+          .first,
+      'Sub Auto',
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Create'));
     await tester.pumpAndSettle();
@@ -344,8 +392,9 @@ void main() {
     expect(spec.containsKey('members'), isFalse);
   });
 
-  testWidgets('editing a user group round-trips its spec via get_group',
-      (tester) async {
+  testWidgets('editing a user group round-trips its spec via get_group', (
+    tester,
+  ) async {
     // autoGroup is a user group (no subId); its menu offers Edit….
     final client = _FakeClient(nodes: [tokyo, osaka, autoGroup]);
     await _pumpHome(tester, client);
@@ -359,17 +408,23 @@ void main() {
     // The editor pre-fills from get_group's stored spec (name + membership).
     expect(find.text('Edit auto group'), findsOneWidget);
     expect(
-        find.descendant(
-            of: find.byType(AlertDialog), matching: find.text('Auto')),
-        findsWidgets);
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Auto'),
+      ),
+      findsWidgets,
+    );
 
     // Rename and Save; the caller stamps the group's id for an in-place replace.
     await tester.enterText(
-        find
-            .descendant(
-                of: find.byType(AlertDialog), matching: find.byType(TextField))
-            .first,
-        'Renamed');
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          )
+          .first,
+      'Renamed',
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
@@ -381,8 +436,9 @@ void main() {
     expect((spec['probe'] as Map)['interval_sec'], 90); // and the probe
   });
 
-  testWidgets('the group editor rejects an out-of-uint32 re-rank interval',
-      (tester) async {
+  testWidgets('the group editor rejects an out-of-uint32 re-rank interval', (
+    tester,
+  ) async {
     final client = _FakeClient(nodes: [tokyo], subs: const []);
     await _pumpHome(tester, client);
 
@@ -392,7 +448,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final dialogField = find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(TextField));
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
     await tester.enterText(dialogField.first, 'My Auto'); // name
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Tokyo'));
     await tester.pumpAndSettle();
@@ -403,10 +461,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('must be 1…4294967295'), findsOneWidget);
     expect(
-        tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Create'))
-            .onPressed,
-        isNull);
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Create'))
+          .onPressed,
+      isNull,
+    );
 
     // A valid interval re-enables Create and rides through on the spec.
     await tester.enterText(dialogField.at(1), '120');
@@ -416,8 +475,9 @@ void main() {
     expect((client.upsertedGroups.single['probe'] as Map)['interval_sec'], 120);
   });
 
-  testWidgets('a subscription with no nodes shows the placeholder row',
-      (tester) async {
+  testWidgets('a subscription with no nodes shows the placeholder row', (
+    tester,
+  ) async {
     final client = _FakeClient(subs: [emptySub]);
     await _pumpHome(tester, client);
 
@@ -425,8 +485,9 @@ void main() {
     expect(find.text('(no nodes — refresh?)'), findsOneWidget);
   });
 
-  testWidgets('a circle tap while idle calls select_node — no dialog',
-      (tester) async {
+  testWidgets('a circle tap while idle calls select_node — no dialog', (
+    tester,
+  ) async {
     final client = _FakeClient(nodes: [tokyo, osaka], subs: [mySub]);
     await _pumpHome(tester, client);
 
@@ -438,12 +499,13 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
   });
 
-  testWidgets(
-      'a circle tap while running switches AND sets default — no dialog, '
+  testWidgets('a circle tap while running switches AND sets default — no dialog, '
       'the play icon moves to the new node', (tester) async {
-    final client =
-        _FakeClient(nodes: [tokyo, osaka], subs: [mySub], running: true)
-          ..liveNode = 'Osaka'; // the session starts live on Osaka
+    final client = _FakeClient(
+      nodes: [tokyo, osaka],
+      subs: [mySub],
+      running: true,
+    )..liveNode = 'Osaka'; // the session starts live on Osaka
     final session = DaemonSession(client); // passive, but pre-seeded running
     session.entries = const [
       CoreEntry(role: 'tun', state: 'running'),
@@ -456,7 +518,10 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-        MaterialApp(home: HomePage(client: client, session: session)));
+      MaterialApp(
+        home: HomePage(client: client, session: session),
+      ),
+    );
     // The running StatusHeader animates forever, so pumpAndSettle would hang —
     // step fixed frames to let _load()'s canned futures land instead.
     for (var i = 0; i < 6; i++) {
@@ -481,8 +546,9 @@ void main() {
     expect(find.byKey(const ValueKey('live-node-mark')), findsOneWidget);
   });
 
-  testWidgets('two nodes sharing a name: the live mark and a switch go by id',
-      (tester) async {
+  testWidgets('two nodes sharing a name: the live mark and a switch go by id', (
+    tester,
+  ) async {
     const tokyo2 = NodeInfo(id: 'n3', name: 'Tokyo');
     final client = _FakeClient(nodes: [tokyo, tokyo2], running: true)
       ..liveNode = 'Tokyo'
@@ -500,7 +566,10 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-        MaterialApp(home: HomePage(client: client, session: session)));
+      MaterialApp(
+        home: HomePage(client: client, session: session),
+      ),
+    );
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 20));
     }
@@ -516,8 +585,9 @@ void main() {
     expect(find.byTooltip('Live node'), findsOneWidget);
   });
 
-  testWidgets("a hung node does not block a fast node's latency row",
-      (tester) async {
+  testWidgets("a hung node does not block a fast node's latency row", (
+    tester,
+  ) async {
     // Two standalone nodes; the probe for 'Osaka' never returns (a hung node),
     // 'Tokyo' resolves instantly. Under the old all-at-once batch NOTHING would
     // render until Osaka came back — here Tokyo's row must resolve on its own.
@@ -535,15 +605,21 @@ void main() {
     expect(find.text('42 ms'), findsOneWidget);
 
     // Resolve the hung probe so the widget tears down cleanly; its row updates.
-    client.osakaHang.complete(const [LatencyResult(node: 'Osaka', latencyMs: 7)]);
+    client.osakaHang.complete(const [
+      LatencyResult(node: 'Osaka', latencyMs: 7),
+    ]);
     await tester.pumpAndSettle();
     expect(find.text('7 ms'), findsOneWidget);
   });
 
-  testWidgets('the hero pipeline fits the minimum window, threads on the orb',
-      (tester) async {
+  testWidgets('the hero pipeline fits the minimum window, threads on the orb', (
+    tester,
+  ) async {
     const long = NodeInfo(
-        id: 'n9', name: 'A very long node name that will not fit', active: true);
+      id: 'n9',
+      name: 'A very long node name that will not fit',
+      active: true,
+    );
     final client = _FakeClient(nodes: [long], running: true)
       ..liveNode = long.name;
     final session = DaemonSession(client);
@@ -554,7 +630,10 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-        MaterialApp(home: HomePage(client: client, session: session)));
+      MaterialApp(
+        home: HomePage(client: client, session: session),
+      ),
+    );
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 20));
     }

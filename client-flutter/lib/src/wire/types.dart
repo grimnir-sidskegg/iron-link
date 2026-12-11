@@ -39,12 +39,16 @@ List<String> _strList(Object? v) =>
 /// One embedded core in the session: logical role + state, no pid (the
 /// cores are in-process).
 class CoreEntry {
-  const CoreEntry({required this.role, required this.state, this.uptimeSecs = 0});
+  const CoreEntry({
+    required this.role,
+    required this.state,
+    this.uptimeSecs = 0,
+  });
 
   CoreEntry.fromJson(Map<String, Object?> json)
-      : role = _str(json['role']),
-        state = _str(json['state']),
-        uptimeSecs = _int(json['uptime_secs']);
+    : role = _str(json['role']),
+      state = _str(json['state']),
+      uptimeSecs = _int(json['uptime_secs']);
 
   final String role;
   final String state;
@@ -55,15 +59,20 @@ class CoreEntry {
 
 /// The activation INTENT — names + the tun flag, never paths/argv.
 class PersistedEntry {
-  const PersistedEntry(
-      {this.profile, this.node, this.nodeId, this.routing, this.tun = false});
+  const PersistedEntry({
+    this.profile,
+    this.node,
+    this.nodeId,
+    this.routing,
+    this.tun = false,
+  });
 
   PersistedEntry.fromJson(Map<String, Object?> json)
-      : profile = _strOpt(json['profile']),
-        node = _strOpt(json['node']),
-        nodeId = _strOpt(json['node_id']),
-        routing = _strOpt(json['routing']),
-        tun = _bool(json['tun']);
+    : profile = _strOpt(json['profile']),
+      node = _strOpt(json['node']),
+      nodeId = _strOpt(json['node_id']),
+      routing = _strOpt(json['routing']),
+      tun = _bool(json['tun']);
 
   final String? profile;
   final String? node;
@@ -81,8 +90,8 @@ class LatencyResult {
   const LatencyResult({required this.node, this.latencyMs});
 
   LatencyResult.fromJson(Map<String, Object?> json)
-      : node = _str(json['node']),
-        latencyMs = _intOpt(json['latency_ms']);
+    : node = _str(json['node']),
+      latencyMs = _intOpt(json['latency_ms']);
 
   final String node;
   final int? latencyMs;
@@ -93,8 +102,8 @@ class RouteBytes {
   const RouteBytes({this.up = 0, this.down = 0});
 
   RouteBytes.fromJson(Map<String, Object?> json)
-      : up = _int(json['up']),
-        down = _int(json['down']);
+    : up = _int(json['up']),
+      down = _int(json['down']);
 
   final int up;
   final int down;
@@ -106,14 +115,18 @@ class RouteBytes {
 /// ("direct"/"proxy"/"blocked"/"dpi") and carries only outcomes with nonzero
 /// bytes. The UI derives per-app rates from the cumulative deltas between polls.
 class AppTraffic {
-  const AppTraffic(
-      {this.path = '', this.up = 0, this.down = 0, this.byRoute = const {}});
+  const AppTraffic({
+    this.path = '',
+    this.up = 0,
+    this.down = 0,
+    this.byRoute = const {},
+  });
 
   AppTraffic.fromJson(Map<String, Object?> json)
-      : path = _str(json['path']),
-        up = _int(json['up']),
-        down = _int(json['down']),
-        byRoute = _routeBytes(json['by_route']);
+    : path = _str(json['path']),
+      up = _int(json['up']),
+      down = _int(json['down']),
+      byRoute = _routeBytes(json['by_route']);
 
   final String path;
   final int up;
@@ -151,25 +164,25 @@ class DestinationTraffic {
   });
 
   DestinationTraffic.fromJson(Map<String, Object?> json)
-      : app = _str(json['app']),
-        host = _str(json['host']),
-        kind = _str(json['kind'], 'ip'),
-        ip = _str(json['ip']),
-        ports = json['ports'] is List
-            ? [
-                for (final p in json['ports'] as List)
-                  if (p is num) p.toInt()
-              ]
-            : const [],
-        up = _int(json['up']),
-        down = _int(json['down']),
-        byRoute = _routeBytes(json['by_route']),
-        route = _str(json['route']),
-        connections = _int(json['connections']),
-        active = _int(json['active']),
-        failed = _int(json['failed']),
-        firstSeen = _int(json['first_seen']),
-        lastSeen = _int(json['last_seen']);
+    : app = _str(json['app']),
+      host = _str(json['host']),
+      kind = _str(json['kind'], 'ip'),
+      ip = _str(json['ip']),
+      ports = json['ports'] is List
+          ? [
+              for (final p in json['ports'] as List)
+                if (p is num) p.toInt(),
+            ]
+          : const [],
+      up = _int(json['up']),
+      down = _int(json['down']),
+      byRoute = _routeBytes(json['by_route']),
+      route = _str(json['route']),
+      connections = _int(json['connections']),
+      active = _int(json['active']),
+      failed = _int(json['failed']),
+      firstSeen = _int(json['first_seen']),
+      lastSeen = _int(json['last_seen']);
 
   final String app;
   final String host;
@@ -219,14 +232,14 @@ class DoctorCheck {
   });
 
   DoctorCheck.fromJson(Map<String, Object?> json)
-      : id = _str(json['id']),
-        title = _str(json['title']),
-        status = _str(json['status'], 'ok'),
-        summary = _str(json['summary']),
-        details = _strList(json['details']),
-        remedy = json['remedy'] is Map<String, Object?>
-            ? DoctorRemedy.fromJson(json['remedy'] as Map<String, Object?>)
-            : null;
+    : id = _str(json['id']),
+      title = _str(json['title']),
+      status = _str(json['status'], 'ok'),
+      summary = _str(json['summary']),
+      details = _strList(json['details']),
+      remedy = json['remedy'] is Map<String, Object?>
+          ? DoctorRemedy.fromJson(json['remedy'] as Map<String, Object?>)
+          : null;
 
   final String id;
   final String title;
@@ -247,19 +260,24 @@ class DoctorCheck {
 /// [dnsViaTunnel] → settings.dns.viaTunnel (the "route DNS through the tunnel"
 /// fix).
 class DoctorRemedy {
-  const DoctorRemedy(
-      {this.summary = '', this.dnsStrategy, this.dnsServers, this.dnsViaTunnel});
+  const DoctorRemedy({
+    this.summary = '',
+    this.dnsStrategy,
+    this.dnsServers,
+    this.dnsViaTunnel,
+  });
 
   DoctorRemedy.fromJson(Map<String, Object?> json)
-      : summary = _str(json['summary']),
-        dnsStrategy = _strOpt(json['dns_strategy']),
-        dnsServers = json['dns_servers'] is List
-            ? _objList(json['dns_servers'])
+    : summary = _str(json['summary']),
+      dnsStrategy = _strOpt(json['dns_strategy']),
+      dnsServers = json['dns_servers'] is List
+          ? _objList(json['dns_servers'])
                 .map(DnsServer.fromJson)
                 .toList(growable: false)
-            : null,
-        dnsViaTunnel =
-            json['dns_via_tunnel'] is bool ? json['dns_via_tunnel'] as bool : null;
+          : null,
+      dnsViaTunnel = json['dns_via_tunnel'] is bool
+          ? json['dns_via_tunnel'] as bool
+          : null;
 
   final String summary;
   final String? dnsStrategy;
@@ -286,18 +304,18 @@ class NodeInfo {
   });
 
   NodeInfo.fromJson(Map<String, Object?> json)
-      : id = _str(json['id']),
-        name = _str(json['name']),
-        subId = _strOpt(json['sub_id']),
-        coreOverride = _strOpt(json['core_override']),
-        protocol = _str(json['protocol']),
-        transport = _str(json['transport']),
-        security = _str(json['security']),
-        port = _int(json['port']),
-        active = _bool(json['active']),
-        eligibleCores = _strList(json['eligible_cores']),
-        kind = _str(json['kind']),
-        members = _strList(json['members']);
+    : id = _str(json['id']),
+      name = _str(json['name']),
+      subId = _strOpt(json['sub_id']),
+      coreOverride = _strOpt(json['core_override']),
+      protocol = _str(json['protocol']),
+      transport = _str(json['transport']),
+      security = _str(json['security']),
+      port = _int(json['port']),
+      active = _bool(json['active']),
+      eligibleCores = _strList(json['eligible_cores']),
+      kind = _str(json['kind']),
+      members = _strList(json['members']);
 
   final String id;
   final String name;
@@ -349,16 +367,16 @@ class SubscriptionInfo {
   });
 
   SubscriptionInfo.fromJson(Map<String, Object?> json)
-      : id = _str(json['id']),
-        name = _str(json['name']),
-        url = _str(json['url']),
-        enabled = _bool(json['enabled'], true),
-        allowInvalidCerts = _bool(json['allow_invalid_certs']),
-        lastUpdated = _strOpt(json['last_updated']),
-        nodeCount = _int(json['node_count']),
-        format = _str(json['format'], 'auto'),
-        updateIntervalSec = _int(json['update_interval_sec'], 28800),
-        lastError = _strOpt(json['last_error']);
+    : id = _str(json['id']),
+      name = _str(json['name']),
+      url = _str(json['url']),
+      enabled = _bool(json['enabled'], true),
+      allowInvalidCerts = _bool(json['allow_invalid_certs']),
+      lastUpdated = _strOpt(json['last_updated']),
+      nodeCount = _int(json['node_count']),
+      format = _str(json['format'], 'auto'),
+      updateIntervalSec = _int(json['update_interval_sec'], 28800),
+      lastError = _strOpt(json['last_error']);
 
   final String id;
   final String name;
@@ -398,10 +416,10 @@ class ConditionSpec {
   });
 
   ConditionSpec.fromJson(Map<String, Object?> json)
-      : key = _str(json['key']),
-        kind = _str(json['kind']),
-        hint = _str(json['hint']),
-        supported = _bool(json['supported']);
+    : key = _str(json['key']),
+      kind = _str(json['kind']),
+      hint = _str(json['hint']),
+      supported = _bool(json['supported']);
 
   final String key;
   final String kind;
@@ -420,11 +438,11 @@ class RoutingSchema {
   });
 
   RoutingSchema.fromJson(Map<String, Object?> json)
-      : conditions = _objList(json['conditions'])
-            .map(ConditionSpec.fromJson)
-            .toList(growable: false),
-        targets = _strList(json['targets']),
-        ruleSetFormats = _strList(json['rule_set_formats']);
+    : conditions = _objList(json['conditions'])
+          .map(ConditionSpec.fromJson)
+          .toList(growable: false),
+      targets = _strList(json['targets']),
+      ruleSetFormats = _strList(json['rule_set_formats']);
 
   final List<ConditionSpec> conditions;
   final List<String> targets;
@@ -442,11 +460,11 @@ class RoutingInfo {
   });
 
   RoutingInfo.fromJson(Map<String, Object?> json)
-      : id = _str(json['id']),
-        name = _str(json['name']),
-        rules = _int(json['rules']),
-        ruleSets = _int(json['rule_sets']),
-        active = _bool(json['active']);
+    : id = _str(json['id']),
+      name = _str(json['name']),
+      rules = _int(json['rules']),
+      ruleSets = _int(json['rule_sets']),
+      active = _bool(json['active']);
 
   final String id;
   final String name;
@@ -471,16 +489,16 @@ class RefreshInfo {
   });
 
   RefreshInfo.fromJson(Map<String, Object?> json)
-      : name = _str(json['name']),
-        count = _int(json['count']),
-        added = _int(json['added']),
-        removed = _int(json['removed']),
-        skipped = _bool(json['skipped']),
-        error = _strOpt(json['error']),
-        format = _str(json['format']),
-        entries = _int(json['entries']),
-        duplicates = _int(json['duplicates']),
-        unrecognized = _int(json['unrecognized']);
+    : name = _str(json['name']),
+      count = _int(json['count']),
+      added = _int(json['added']),
+      removed = _int(json['removed']),
+      skipped = _bool(json['skipped']),
+      error = _strOpt(json['error']),
+      format = _str(json['format']),
+      entries = _int(json['entries']),
+      duplicates = _int(json['duplicates']),
+      unrecognized = _int(json['unrecognized']);
 
   final String name;
   final int count;
@@ -522,34 +540,33 @@ class Settings {
     this.autoUpdate = true,
     this.updateViaTunnel = true,
     this.updateViaDirect = true,
-  })  : dns = dns ?? DnsSettings(),
-        lanBypass = lanBypass ?? LanBypassSettings(),
-        tun = tun ?? TunSettings(),
-        latencyProbe = latencyProbe ?? ProbeSettings();
+  }) : dns = dns ?? DnsSettings(),
+       lanBypass = lanBypass ?? LanBypassSettings(),
+       tun = tun ?? TunSettings(),
+       latencyProbe = latencyProbe ?? ProbeSettings();
 
   factory Settings.fromJson(Map<String, Object?> json) => Settings(
-        logLevel: _str(json['log_level'], 'info'),
-        ipVersion: _str(json['ip_version'], 'both'),
-        dns: json['dns'] is Map<String, Object?>
-            ? DnsSettings.fromJson(json['dns'] as Map<String, Object?>)
-            : null,
-        lanBypass: json['lan_bypass'] is Map<String, Object?>
-            ? LanBypassSettings.fromJson(json['lan_bypass'] as Map<String, Object?>)
-            : null,
-        restoreOnStart: _bool(json['restore_on_start'], true),
-        subscriptionUserAgent:
-            _str(json['subscription_user_agent'], 'v2rayN/6.23'),
-        socksPort: _int(json['socks_port'], 10808),
-        tun: json['tun'] is Map<String, Object?>
-            ? TunSettings.fromJson(json['tun'] as Map<String, Object?>)
-            : null,
-        latencyProbe: json['latency_probe'] is Map<String, Object?>
-            ? ProbeSettings.fromJson(json['latency_probe'] as Map<String, Object?>)
-            : null,
-        autoUpdate: _bool(json['auto_update'], true),
-        updateViaTunnel: _bool(json['update_via_tunnel'], true),
-        updateViaDirect: _bool(json['update_via_direct'], true),
-      );
+    logLevel: _str(json['log_level'], 'info'),
+    ipVersion: _str(json['ip_version'], 'both'),
+    dns: json['dns'] is Map<String, Object?>
+        ? DnsSettings.fromJson(json['dns'] as Map<String, Object?>)
+        : null,
+    lanBypass: json['lan_bypass'] is Map<String, Object?>
+        ? LanBypassSettings.fromJson(json['lan_bypass'] as Map<String, Object?>)
+        : null,
+    restoreOnStart: _bool(json['restore_on_start'], true),
+    subscriptionUserAgent: _str(json['subscription_user_agent'], 'v2rayN/6.23'),
+    socksPort: _int(json['socks_port'], 10808),
+    tun: json['tun'] is Map<String, Object?>
+        ? TunSettings.fromJson(json['tun'] as Map<String, Object?>)
+        : null,
+    latencyProbe: json['latency_probe'] is Map<String, Object?>
+        ? ProbeSettings.fromJson(json['latency_probe'] as Map<String, Object?>)
+        : null,
+    autoUpdate: _bool(json['auto_update'], true),
+    updateViaTunnel: _bool(json['update_via_tunnel'], true),
+    updateViaDirect: _bool(json['update_via_direct'], true),
+  );
 
   /// "error" / "warn" / "info" / "debug".
   String logLevel;
@@ -576,43 +593,43 @@ class Settings {
   bool updateViaDirect;
 
   Map<String, Object?> toJson() => {
-        'log_level': logLevel,
-        'ip_version': ipVersion,
-        'dns': dns.toJson(),
-        'lan_bypass': lanBypass.toJson(),
-        'restore_on_start': restoreOnStart,
-        'subscription_user_agent': subscriptionUserAgent,
-        'socks_port': socksPort,
-        'tun': tun.toJson(),
-        'latency_probe': latencyProbe.toJson(),
-        'auto_update': autoUpdate,
-        'update_via_tunnel': updateViaTunnel,
-        'update_via_direct': updateViaDirect,
-      };
+    'log_level': logLevel,
+    'ip_version': ipVersion,
+    'dns': dns.toJson(),
+    'lan_bypass': lanBypass.toJson(),
+    'restore_on_start': restoreOnStart,
+    'subscription_user_agent': subscriptionUserAgent,
+    'socks_port': socksPort,
+    'tun': tun.toJson(),
+    'latency_probe': latencyProbe.toJson(),
+    'auto_update': autoUpdate,
+    'update_via_tunnel': updateViaTunnel,
+    'update_via_direct': updateViaDirect,
+  };
 }
 
 /// DNS upstreams; the FIRST answers queries today.
 class DnsSettings {
-  DnsSettings(
-      {List<DnsServer>? servers,
-      this.strategy = 'prefer_ipv4',
-      this.viaTunnel = false})
-      : servers = servers ?? [DnsServer(type: 'tls', address: '8.8.8.8')];
+  DnsSettings({
+    List<DnsServer>? servers,
+    this.strategy = 'prefer_ipv4',
+    this.viaTunnel = false,
+  }) : servers = servers ?? [DnsServer(type: 'tls', address: '8.8.8.8')];
 
   factory DnsSettings.fromJson(Map<String, Object?> json) => DnsSettings(
-        servers: _objList(json['servers'])
-            .map(DnsServer.fromJson)
-            .toList(), // growable: the UI edits this list in place
-        // Any empty/legacy/unknown value coerces to the default so it always
-        // matches a settings dropdown option (the daemon tolerates "").
-        strategy: switch (_str(json['strategy'])) {
-          'prefer_ipv6' => 'prefer_ipv6',
-          'ipv4_only' => 'ipv4_only',
-          'ipv6_only' => 'ipv6_only',
-          _ => 'prefer_ipv4',
-        },
-        viaTunnel: _bool(json['via_tunnel']),
-      );
+    servers: _objList(json['servers'])
+        .map(DnsServer.fromJson)
+        .toList(), // growable: the UI edits this list in place
+    // Any empty/legacy/unknown value coerces to the default so it always
+    // matches a settings dropdown option (the daemon tolerates "").
+    strategy: switch (_str(json['strategy'])) {
+      'prefer_ipv6' => 'prefer_ipv6',
+      'ipv4_only' => 'ipv4_only',
+      'ipv6_only' => 'ipv6_only',
+      _ => 'prefer_ipv4',
+    },
+    viaTunnel: _bool(json['via_tunnel']),
+  );
 
   List<DnsServer> servers;
 
@@ -626,18 +643,20 @@ class DnsSettings {
   bool viaTunnel;
 
   Map<String, Object?> toJson() => {
-        'servers': [for (final s in servers) s.toJson()],
-        'strategy': strategy,
-        'via_tunnel': viaTunnel,
-      };
+    'servers': [for (final s in servers) s.toJson()],
+    'strategy': strategy,
+    'via_tunnel': viaTunnel,
+  };
 }
 
 /// One DNS upstream: type "udp" / "tls" / "https" at a LITERAL IP.
 class DnsServer {
   DnsServer({required this.type, required this.address});
 
-  factory DnsServer.fromJson(Map<String, Object?> json) =>
-      DnsServer(type: _str(json['type'], 'udp'), address: _str(json['address']));
+  factory DnsServer.fromJson(Map<String, Object?> json) => DnsServer(
+    type: _str(json['type'], 'udp'),
+    address: _str(json['address']),
+  );
 
   String type;
   String address;
@@ -648,7 +667,7 @@ class DnsServer {
 /// Local-network bypass for the TUN.
 class LanBypassSettings {
   LanBypassSettings({this.enabled = true, List<String>? cidrs})
-      : cidrs = cidrs ?? defaultCidrs.toList();
+    : cidrs = cidrs ?? defaultCidrs.toList();
 
   factory LanBypassSettings.fromJson(Map<String, Object?> json) =>
       LanBypassSettings(
@@ -659,9 +678,7 @@ class LanBypassSettings {
   // Link-local / ULA only — mirrors the daemon default. The RFC1918 IPv4
   // ranges are NOT excluded here: the daemon steers them direct via an
   // immutable route rule so DNS to a LAN resolver is hijacked, not leaked.
-  static const defaultCidrs = [
-    '169.254.0.0/16', 'fc00::/7', 'fe80::/10',
-  ];
+  static const defaultCidrs = ['169.254.0.0/16', 'fc00::/7', 'fe80::/10'];
 
   bool enabled;
   List<String> cidrs;
@@ -674,10 +691,10 @@ class TunSettings {
   TunSettings({this.mtu = 1500, this.stack = 'mixed', this.strictRoute = true});
 
   factory TunSettings.fromJson(Map<String, Object?> json) => TunSettings(
-        mtu: _int(json['mtu'], 1500),
-        stack: _str(json['stack'], 'mixed'),
-        strictRoute: _bool(json['strict_route'], true),
-      );
+    mtu: _int(json['mtu'], 1500),
+    stack: _str(json['stack'], 'mixed'),
+    strictRoute: _bool(json['strict_route'], true),
+  );
 
   int mtu;
 
@@ -685,8 +702,11 @@ class TunSettings {
   String stack;
   bool strictRoute;
 
-  Map<String, Object?> toJson() =>
-      {'mtu': mtu, 'stack': stack, 'strict_route': strictRoute};
+  Map<String, Object?> toJson() => {
+    'mtu': mtu,
+    'stack': stack,
+    'strict_route': strictRoute,
+  };
 }
 
 /// Latency-probe endpoint + budget.
@@ -697,9 +717,9 @@ class ProbeSettings {
   });
 
   factory ProbeSettings.fromJson(Map<String, Object?> json) => ProbeSettings(
-        url: _str(json['url'], 'https://www.gstatic.com/generate_204'),
-        budgetSecs: _int(json['budget_secs'], 45),
-      );
+    url: _str(json['url'], 'https://www.gstatic.com/generate_204'),
+    budgetSecs: _int(json['budget_secs'], 45),
+  );
 
   String url;
   int budgetSecs;
@@ -722,12 +742,12 @@ class UpdateArtifact {
   });
 
   UpdateArtifact.fromJson(Map<String, Object?> json)
-      : os = _str(json['os']),
-        arch = _str(json['arch']),
-        kind = _str(json['kind']),
-        name = _str(json['name']),
-        size = _int(json['size']),
-        sha256 = _str(json['sha256']);
+    : os = _str(json['os']),
+      arch = _str(json['arch']),
+      kind = _str(json['kind']),
+      name = _str(json['name']),
+      size = _int(json['size']),
+      sha256 = _str(json['sha256']);
 
   final String os;
   final String arch;
@@ -758,20 +778,20 @@ class UpdateStatus {
   });
 
   UpdateStatus.fromJson(Map<String, Object?> json)
-      : checkedAt = _strOpt(json['checked_at']),
-        currentVersion = _str(json['current_version']),
-        available = _bool(json['available']),
-        stale = _bool(json['stale']),
-        latestVersion = _str(json['latest_version']),
-        notesUrl = _str(json['notes_url']),
-        artifact = json['artifact'] is Map<String, Object?>
-            ? UpdateArtifact.fromJson(json['artifact'] as Map<String, Object?>)
-            : null,
-        downloadState = _str(json['download_state']),
-        downloadReceived = _int(json['download_received']),
-        downloadTotal = _int(json['download_total']),
-        setupPath = _strOpt(json['setup_path']),
-        transport = _str(json['transport']);
+    : checkedAt = _strOpt(json['checked_at']),
+      currentVersion = _str(json['current_version']),
+      available = _bool(json['available']),
+      stale = _bool(json['stale']),
+      latestVersion = _str(json['latest_version']),
+      notesUrl = _str(json['notes_url']),
+      artifact = json['artifact'] is Map<String, Object?>
+          ? UpdateArtifact.fromJson(json['artifact'] as Map<String, Object?>)
+          : null,
+      downloadState = _str(json['download_state']),
+      downloadReceived = _int(json['download_received']),
+      downloadTotal = _int(json['download_total']),
+      setupPath = _strOpt(json['setup_path']),
+      transport = _str(json['transport']);
 
   /// RFC 3339 timestamp of the last completed check; null before the first.
   final String? checkedAt;
@@ -803,33 +823,40 @@ class UpdateStatus {
 
   /// A copy with the download progress patched in — the `update_progress`
   /// event stream moves only these three fields.
-  UpdateStatus withProgress(
-          {required String state, required int received, required int total}) =>
-      UpdateStatus(
-        checkedAt: checkedAt,
-        currentVersion: currentVersion,
-        available: available,
-        stale: stale,
-        latestVersion: latestVersion,
-        notesUrl: notesUrl,
-        artifact: artifact,
-        downloadState: state,
-        downloadReceived: received,
-        downloadTotal: total,
-        setupPath: setupPath,
-        transport: transport,
-      );
+  UpdateStatus withProgress({
+    required String state,
+    required int received,
+    required int total,
+  }) => UpdateStatus(
+    checkedAt: checkedAt,
+    currentVersion: currentVersion,
+    available: available,
+    stale: stale,
+    latestVersion: latestVersion,
+    notesUrl: notesUrl,
+    artifact: artifact,
+    downloadState: state,
+    downloadReceived: received,
+    downloadTotal: total,
+    setupPath: setupPath,
+    transport: transport,
+  );
 }
 
 /// One diagnosis stage's outcome.
 class StageInfo {
-  const StageInfo({required this.stage, required this.ok, this.durationMs = 0, this.error});
+  const StageInfo({
+    required this.stage,
+    required this.ok,
+    this.durationMs = 0,
+    this.error,
+  });
 
   StageInfo.fromJson(Map<String, Object?> json)
-      : stage = _str(json['stage']),
-        ok = _bool(json['ok']),
-        durationMs = _int(json['duration_ms']),
-        error = _strOpt(json['error']);
+    : stage = _str(json['stage']),
+      ok = _bool(json['ok']),
+      durationMs = _int(json['duration_ms']),
+      error = _strOpt(json['error']);
 
   final String stage;
   final bool ok;
@@ -847,12 +874,12 @@ class DiagnosisInfo {
   });
 
   DiagnosisInfo.fromJson(Map<String, Object?> json)
-      : node = _str(json['node']),
-        ok = _bool(json['ok']),
-        failedStage = _strOpt(json['failed_stage']),
-        stages = _objList(json['stages'])
-            .map(StageInfo.fromJson)
-            .toList(growable: false);
+    : node = _str(json['node']),
+      ok = _bool(json['ok']),
+      failedStage = _strOpt(json['failed_stage']),
+      stages = _objList(json['stages'])
+          .map(StageInfo.fromJson)
+          .toList(growable: false);
 
   final String node;
   final bool ok;
@@ -876,11 +903,11 @@ class LogLine {
   });
 
   LogLine.fromJson(Map<String, Object?> json)
-      : seq = _int(json['seq']),
-        ts = _str(json['ts']),
-        level = _str(json['level']),
-        source = _str(json['source']),
-        message = _str(json['message']);
+    : seq = _int(json['seq']),
+      ts = _str(json['ts']),
+      level = _str(json['level']),
+      source = _str(json['source']),
+      message = _str(json['message']);
 
   final int seq;
   final String ts;
@@ -901,8 +928,8 @@ class LogFileInfo {
   const LogFileInfo({this.name = '', this.size = 0});
 
   LogFileInfo.fromJson(Map<String, Object?> json)
-      : name = _str(json['name']),
-        size = _int(json['size']);
+    : name = _str(json['name']),
+      size = _int(json['size']);
 
   final String name;
   final int size;
@@ -921,11 +948,11 @@ class LogChunk {
   });
 
   LogChunk.fromJson(Map<String, Object?> json)
-      : name = _str(json['name']),
-        offset = _int(json['offset']),
-        nextOffset = _int(json['next_offset']),
-        eof = _bool(json['eof']),
-        data = _str(json['data']);
+    : name = _str(json['name']),
+      offset = _int(json['offset']),
+      nextOffset = _int(json['next_offset']),
+      eof = _bool(json['eof']),
+      data = _str(json['data']);
 
   final String name;
   final int offset;

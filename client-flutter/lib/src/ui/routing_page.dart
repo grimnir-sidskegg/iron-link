@@ -57,8 +57,10 @@ class _RoutingPageState extends State<RoutingPage> {
       final nodes = _refs(await widget.client.listNodes());
       final draft = active == null
           ? null
-          : RoutingDraft.fromValue(await widget.client.getRouting(active.id),
-              await widget.client.routingSchema());
+          : RoutingDraft.fromValue(
+              await widget.client.getRouting(active.id),
+              await widget.client.routingSchema(),
+            );
       if (mounted) setState(() => _diagram = (draft: draft, nodes: nodes));
     } on ClientException catch (e) {
       if (!mounted) return;
@@ -80,18 +82,20 @@ class _RoutingPageState extends State<RoutingPage> {
     final draft = loaded.doc == null
         ? RoutingDraft.empty()
         : RoutingDraft.fromValue(loaded.doc, loaded.schema);
-    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => RoutingEditorPage(
-        draft: draft,
-        schema: loaded.schema,
-        nodes: _refs(loaded.nodes),
-        onSave: (doc) =>
-            guardOk(context, () => widget.client.upsertRouting(doc)),
-        // The picker only yields a path STRING for the config; the daemon —
-        // not the client — is what (never) reads the file.
-        pickFile: () async => (await openFile())?.path,
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => RoutingEditorPage(
+          draft: draft,
+          schema: loaded.schema,
+          nodes: _refs(loaded.nodes),
+          onSave: (doc) =>
+              guardOk(context, () => widget.client.upsertRouting(doc)),
+          // The picker only yields a path STRING for the config; the daemon —
+          // not the client — is what (never) reads the file.
+          pickFile: () async => (await openFile())?.path,
+        ),
       ),
-    ));
+    );
     if (saved == true && mounted) await _afterSave(info);
   }
 
@@ -104,8 +108,10 @@ class _RoutingPageState extends State<RoutingPage> {
   Future<void> _editAsJson(RoutingInfo info) async {
     final doc = await guard(context, () => widget.client.getRouting(info.id));
     if (doc == null || !mounted) return;
-    final config = await _promptRoutingJson(context,
-        initial: const JsonEncoder.withIndent('  ').convert(doc));
+    final config = await _promptRoutingJson(
+      context,
+      initial: const JsonEncoder.withIndent('  ').convert(doc),
+    );
     if (config == null || !mounted) return;
     // An edited id makes the upsert add a new config, not touch [info].
     await _upsert(config, config['id'] == info.id ? info : null);
@@ -127,13 +133,16 @@ class _RoutingPageState extends State<RoutingPage> {
     if (info == null || !info.active || !widget.session.isRunning) {
       showSnack(context, 'Routing config saved');
     } else if (!await confirm(
-        context,
-        'Apply routing',
-        'The connection still uses the previous version of this routing. '
-            'Restart it now to apply the change?')) {
+      context,
+      'Apply routing',
+      'The connection still uses the previous version of this routing. '
+          'Restart it now to apply the change?',
+    )) {
       if (mounted) {
         showSnack(
-            context, 'Routing config saved; it applies on the next connect');
+          context,
+          'Routing config saved; it applies on the next connect',
+        );
       }
     } else if (mounted && await _restart(info.id)) {
       if (mounted) showSnack(context, 'Routing config saved and applied');
@@ -146,7 +155,8 @@ class _RoutingPageState extends State<RoutingPage> {
   Future<bool> _restart(String id, [Future<void> Function()? persist]) async {
     setState(() => _selecting = id);
     final tun = widget.session.active?.tun ?? true;
-    final ok = (persist == null || await guardOk(context, persist)) &&
+    final ok =
+        (persist == null || await guardOk(context, persist)) &&
         mounted &&
         await guardOk(context, () => widget.client.activate(tun: tun));
     if (ok) await widget.session.refreshStatus();
@@ -168,10 +178,11 @@ class _RoutingPageState extends State<RoutingPage> {
       return;
     }
     if (!await confirm(
-        context,
-        'Switch routing',
-        'Switching to "${info.name}" will restart the connection onto the '
-            'new routing. Continue?')) {
+      context,
+      'Switch routing',
+      'Switching to "${info.name}" will restart the connection onto the '
+          'new routing. Continue?',
+    )) {
       return;
     }
     if (mounted &&
@@ -206,24 +217,26 @@ class _RoutingPageState extends State<RoutingPage> {
                   children: [
                     Text('Routing', style: context.screenTitle),
                     const SizedBox(height: 2),
-                    Text('Decide what goes through the tunnel.',
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.copyWith(color: t.dim)),
+                    Text(
+                      'Decide what goes through the tunnel.',
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: t.dim),
+                    ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               IronIconButton(
-                  icon: Icons.data_object,
-                  onPressed: _newFromJson,
-                  tooltip: 'New from JSON'),
+                icon: Icons.data_object,
+                onPressed: _newFromJson,
+                tooltip: 'New from JSON',
+              ),
               const SizedBox(width: 8),
               IronIconButton(
-                  icon: Icons.refresh,
-                  onPressed: _load,
-                  tooltip: 'Reload'),
+                icon: Icons.refresh,
+                onPressed: _load,
+                tooltip: 'Reload',
+              ),
             ],
           ),
           if (_error != null)
@@ -237,7 +250,10 @@ class _RoutingPageState extends State<RoutingPage> {
           const SizedBox(height: 16),
           if (_diagram case final d?) ...[
             RoutingDiagram(
-                session: widget.session, draft: d.draft, nodes: d.nodes),
+              session: widget.session,
+              draft: d.draft,
+              nodes: d.nodes,
+            ),
             const SizedBox(height: 16),
           ],
           if (routing == null)
@@ -249,8 +265,11 @@ class _RoutingPageState extends State<RoutingPage> {
             Padding(
               padding: const EdgeInsets.only(top: 48),
               child: Center(
-                  child: Text('No routing configs.',
-                      style: TextStyle(color: t.dim))),
+                child: Text(
+                  'No routing configs.',
+                  style: TextStyle(color: t.dim),
+                ),
+              ),
             )
           else
             for (var i = 0; i < routing.length; i++) ...[
@@ -283,8 +302,10 @@ class _RoutingPageState extends State<RoutingPage> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                 )
-              : IronIconTile(Icons.alt_route,
-                  color: info.active ? t.accent : t.dim),
+              : IronIconTile(
+                  Icons.alt_route,
+                  color: info.active ? t.accent : t.dim,
+                ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -294,9 +315,11 @@ class _RoutingPageState extends State<RoutingPage> {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(info.name,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium),
+                      child: Text(
+                        info.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
                     if (info.active) ...[
                       const SizedBox(width: 8),
@@ -305,8 +328,10 @@ class _RoutingPageState extends State<RoutingPage> {
                   ],
                 ),
                 const SizedBox(height: 3),
-                Text('${info.rules} rules · ${info.ruleSets} rule sets',
-                    style: context.monoBodySmall?.copyWith(color: t.dim)),
+                Text(
+                  '${info.rules} rules · ${info.ruleSets} rule sets',
+                  style: context.monoBodySmall?.copyWith(color: t.dim),
+                ),
               ],
             ),
           ),
@@ -328,11 +353,16 @@ class _RoutingPageState extends State<RoutingPage> {
             tooltip: 'Remove',
             color: t.danger,
             onPressed: () async {
-              if (await confirm(context, 'Remove routing config',
-                  'Remove "${info.name}"?')) {
+              if (await confirm(
+                context,
+                'Remove routing config',
+                'Remove "${info.name}"?',
+              )) {
                 if (!mounted) return;
                 if (await guardOk(
-                    context, () => widget.client.removeRouting(info.id))) {
+                  context,
+                  () => widget.client.removeRouting(info.id),
+                )) {
                   _load();
                 }
               }
@@ -344,11 +374,14 @@ class _RoutingPageState extends State<RoutingPage> {
   }
 }
 
-List<NodeRef> _refs(List<NodeInfo> nodes) =>
-    [for (final n in nodes) (id: n.id, name: n.name, isGroup: n.isGroup)];
+List<NodeRef> _refs(List<NodeInfo> nodes) => [
+  for (final n in nodes) (id: n.id, name: n.name, isGroup: n.isGroup),
+];
 
-Future<Map<String, Object?>?> _promptRoutingJson(BuildContext context,
-    {String? initial}) {
+Future<Map<String, Object?>?> _promptRoutingJson(
+  BuildContext context, {
+  String? initial,
+}) {
   final controller = TextEditingController(text: initial);
   String? parseError;
   return showDialog<Map<String, Object?>>(
@@ -356,7 +389,8 @@ Future<Map<String, Object?>?> _promptRoutingJson(BuildContext context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
         title: Text(
-            initial == null ? 'New routing from JSON' : 'Edit routing as JSON'),
+          initial == null ? 'New routing from JSON' : 'Edit routing as JSON',
+        ),
         content: SizedBox(
           width: 560,
           child: Column(
@@ -370,24 +404,29 @@ Future<Map<String, Object?>?> _promptRoutingJson(BuildContext context,
                 style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),
-                  hintText: '{"name": "basic", "rule_sets": [], "rules": [], '
+                  hintText:
+                      '{"name": "basic", "rule_sets": [], "rules": [], '
                       '"default_target": "DefaultProxy"}',
                 ),
               ),
               if (parseError != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(parseError!,
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.error)),
+                  child: Text(
+                    parseError!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 ),
             ],
           ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
               try {

@@ -70,8 +70,10 @@ sealed class TargetDraft {
   factory TargetDraft.defaultFor(RoutingSchema schema) {
     final kind = schema.targets.contains('DefaultProxy')
         ? 'DefaultProxy'
-        : schema.targets.firstWhere((t) => t != nodeToken,
-            orElse: () => 'Direct');
+        : schema.targets.firstWhere(
+            (t) => t != nodeToken,
+            orElse: () => 'Direct',
+          );
     return RouteTarget(kind);
   }
 
@@ -159,7 +161,12 @@ final class CondDraft {
         }
     }
     return CondDraft(
-        key: key, kind: kind, value: value, boolValue: boolValue, items: items);
+      key: key,
+      kind: kind,
+      value: value,
+      boolValue: boolValue,
+      items: items,
+    );
   }
 
   final String key;
@@ -286,10 +293,12 @@ sealed class RuleDraft {
 /// every other key of the original rule object, kept verbatim so unknown /
 /// advanced conditions and any future keys survive a save unchanged.
 final class FlatRule extends RuleDraft {
-  FlatRule({required this.target, List<CondDraft>? conds,
-      Map<String, Object?>? extra})
-      : conds = conds ?? [],
-        extra = extra ?? {};
+  FlatRule({
+    required this.target,
+    List<CondDraft>? conds,
+    Map<String, Object?>? extra,
+  }) : conds = conds ?? [],
+       extra = extra ?? {};
 
   TargetDraft target;
   final List<CondDraft> conds;
@@ -307,8 +316,12 @@ final class OpaqueRule extends RuleDraft {
 /// "binary"/"source"; [detour] is the download detour ("" =
 /// `download_detour: null`).
 final class RuleSetDraft {
-  RuleSetDraft({this.tag = '', this.url = '', this.binary = true,
-      this.detour = ''});
+  RuleSetDraft({
+    this.tag = '',
+    this.url = '',
+    this.binary = true,
+    this.detour = '',
+  });
 
   String tag;
   String url;
@@ -322,12 +335,12 @@ final class RoutingDraft {
   /// A blank draft for a NEW routing config (no id; default target Direct;
   /// empty rules + rule-sets).
   RoutingDraft.empty()
-      : name = 'new-routing',
-        id = null,
-        ruleSets = [],
-        rules = [],
-        defaultTarget = RouteTarget('Direct'),
-        error = null;
+    : name = 'new-routing',
+      id = null,
+      ruleSets = [],
+      rules = [],
+      defaultTarget = RouteTarget('Direct'),
+      error = null;
 
   /// Parses a routing-config document into drafts, defensively: a malformed
   /// document never throws — it yields whatever parsed plus an [error] note.
@@ -351,14 +364,16 @@ final class RoutingDraft {
           note ??= 'some rule-sets were not objects';
           continue;
         }
-        ed.ruleSets.add(RuleSetDraft(
-          tag: rs['tag'] is String ? rs['tag'] as String : '',
-          url: rs['url'] is String ? rs['url'] as String : '',
-          binary: rs['format'] != 'source',
-          detour: rs['download_detour'] is String
-              ? rs['download_detour'] as String
-              : '',
-        ));
+        ed.ruleSets.add(
+          RuleSetDraft(
+            tag: rs['tag'] is String ? rs['tag'] as String : '',
+            url: rs['url'] is String ? rs['url'] as String : '',
+            binary: rs['format'] != 'source',
+            detour: rs['download_detour'] is String
+                ? rs['download_detour'] as String
+                : '',
+          ),
+        );
       }
     }
 
@@ -432,8 +447,10 @@ final class RoutingDraft {
           final m = Map<String, Object?>.of(extra);
           for (final cond in conds) {
             if (m.containsKey(cond.key)) {
-              throw RoutingDraftError("rule $n: condition '${cond.key}' "
-                  'duplicates an existing key');
+              throw RoutingDraftError(
+                "rule $n: condition '${cond.key}' "
+                'duplicates an existing key',
+              );
             }
             final value = _prefixed('rule $n', cond.toValue);
             // Validate rule-set references against the defined tags.
@@ -441,7 +458,8 @@ final class RoutingDraft {
               for (final t in value) {
                 if (t is String && !defined.contains(t)) {
                   throw RoutingDraftError(
-                      "rule $n references undefined rule-set '$t'");
+                    "rule $n references undefined rule-set '$t'",
+                  );
                 }
               }
             }
@@ -487,12 +505,14 @@ final class RouteLane {
 List<RouteLane> routeLanes(RoutingDraft? draft, List<NodeRef> nodes) {
   final lanes = <String, RouteLane>{};
   RouteLane lane(RouteTarget t) => lanes.putIfAbsent(
-      '${t.kind}\u0000${t.node}',
-      () => RouteLane(
-          RouteTarget(t.kind, node: t.node),
-          t.kind == nodeToken
-              ? nodes.where((n) => n.id == t.node).firstOrNull
-              : null));
+    '${t.kind}\u0000${t.node}',
+    () => RouteLane(
+      RouteTarget(t.kind, node: t.node),
+      t.kind == nodeToken
+          ? nodes.where((n) => n.id == t.node).firstOrNull
+          : null,
+    ),
+  );
   final fallback = draft?.defaultTarget ?? RouteTarget('DefaultProxy');
   if (fallback is RouteTarget) lane(fallback).isDefault = true;
   for (final (i, rule) in (draft?.rules ?? const <RuleDraft>[]).indexed) {

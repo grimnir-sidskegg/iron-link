@@ -12,21 +12,24 @@ void main() {
     }
   });
 
-  testWidgets('dialog and bottom sheet barriers render 54% black',
-      (tester) async {
+  testWidgets('dialog and bottom sheet barriers render 54% black', (
+    tester,
+  ) async {
     late BuildContext ctx;
-    await tester.pumpWidget(MaterialApp(
-      theme: buildAppTheme(),
-      home: Builder(builder: (c) {
-        ctx = c;
-        return const SizedBox();
-      }),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Builder(
+          builder: (c) {
+            ctx = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
 
-    Color? topBarrierColor() => tester
-        .widgetList<ModalBarrier>(find.byType(ModalBarrier))
-        .last
-        .color;
+    Color? topBarrierColor() =>
+        tester.widgetList<ModalBarrier>(find.byType(ModalBarrier)).last.color;
 
     showDialog<void>(context: ctx, builder: (_) => const Text('dialog'));
     await tester.pumpAndSettle();
@@ -35,7 +38,9 @@ void main() {
     await tester.pumpAndSettle();
 
     showModalBottomSheet<void>(
-        context: ctx, builder: (_) => const Text('sheet'));
+      context: ctx,
+      builder: (_) => const Text('sheet'),
+    );
     await tester.pumpAndSettle();
     expect(topBarrierColor(), Colors.black54);
   });

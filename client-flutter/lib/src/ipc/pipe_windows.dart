@@ -71,14 +71,14 @@ final class PipeError implements Exception {
 }
 
 String _describeCode(int code) => switch (code) {
-      _errorFileNotFound => 'ERROR_FILE_NOT_FOUND ($code)',
-      _errorBrokenPipe => 'ERROR_BROKEN_PIPE ($code)',
-      _errorSemTimeout => 'ERROR_SEM_TIMEOUT ($code)',
-      _errorPipeBusy => 'ERROR_PIPE_BUSY ($code)',
-      _errorPipeNotConnected => 'ERROR_PIPE_NOT_CONNECTED ($code)',
-      _errorOperationAborted => 'ERROR_OPERATION_ABORTED ($code)',
-      _ => 'Win32 error $code',
-    };
+  _errorFileNotFound => 'ERROR_FILE_NOT_FOUND ($code)',
+  _errorBrokenPipe => 'ERROR_BROKEN_PIPE ($code)',
+  _errorSemTimeout => 'ERROR_SEM_TIMEOUT ($code)',
+  _errorPipeBusy => 'ERROR_PIPE_BUSY ($code)',
+  _errorPipeNotConnected => 'ERROR_PIPE_NOT_CONNECTED ($code)',
+  _errorOperationAborted => 'ERROR_OPERATION_ABORTED ($code)',
+  _ => 'Win32 error $code',
+};
 
 /// `OVERLAPPED` (minwinbase.h). The `Offset`/`OffsetHigh` pair mirrors
 /// the C union's layout; pipes ignore offsets but the fields must exist.
@@ -119,73 +119,131 @@ final class _Overlapped extends Struct {
 /// real adjudicator (bounded, so a genuine sync failure cannot hang).
 final class _Kernel32 {
   _Kernel32._(DynamicLibrary lib)
-      : createFileW = lib.lookupFunction<
-            IntPtr Function(Pointer<Utf16>, Uint32, Uint32, Pointer<Void>,
-                Uint32, Uint32, IntPtr),
-            int Function(Pointer<Utf16>, int, int, Pointer<Void>, int, int,
-                int)>('CreateFileW'),
-        waitNamedPipeW = lib.lookupFunction<
+    : createFileW = lib
+          .lookupFunction<
+            IntPtr Function(
+              Pointer<Utf16>,
+              Uint32,
+              Uint32,
+              Pointer<Void>,
+              Uint32,
+              Uint32,
+              IntPtr,
+            ),
+            int Function(Pointer<Utf16>, int, int, Pointer<Void>, int, int, int)
+          >('CreateFileW'),
+      waitNamedPipeW = lib
+          .lookupFunction<
             Int32 Function(Pointer<Utf16>, Uint32),
-            int Function(Pointer<Utf16>, int)>('WaitNamedPipeW'),
-        readFile = lib.lookupFunction<
-            Int32 Function(IntPtr, Pointer<Uint8>, Uint32, Pointer<Uint32>,
-                Pointer<_Overlapped>),
-            int Function(int, Pointer<Uint8>, int, Pointer<Uint32>,
-                Pointer<_Overlapped>)>('ReadFile'),
-        writeFile = lib.lookupFunction<
-            Int32 Function(IntPtr, Pointer<Uint8>, Uint32, Pointer<Uint32>,
-                Pointer<_Overlapped>),
-            int Function(int, Pointer<Uint8>, int, Pointer<Uint32>,
-                Pointer<_Overlapped>)>('WriteFile'),
-        getOverlappedResult = lib.lookupFunction<
-            Int32 Function(IntPtr, Pointer<_Overlapped>, Pointer<Uint32>,
-                Int32),
-            int Function(int, Pointer<_Overlapped>, Pointer<Uint32>,
-                int)>('GetOverlappedResult'),
-        cancelIoEx = lib.lookupFunction<
-            Int32 Function(IntPtr, Pointer<_Overlapped>),
-            int Function(int, Pointer<_Overlapped>)>('CancelIoEx'),
-        createEventW = lib.lookupFunction<
-            IntPtr Function(Pointer<Void>, Int32, Int32, Pointer<Utf16>),
-            int Function(Pointer<Void>, int, int,
-                Pointer<Utf16>)>('CreateEventW'),
-        setEvent = lib
-            .lookupFunction<Int32 Function(IntPtr), int Function(int)>(
-                'SetEvent'),
-        resetEvent = lib
-            .lookupFunction<Int32 Function(IntPtr), int Function(int)>(
-                'ResetEvent'),
-        waitForMultipleObjects = lib.lookupFunction<
-            Uint32 Function(Uint32, Pointer<IntPtr>, Int32, Uint32),
+            int Function(Pointer<Utf16>, int)
+          >('WaitNamedPipeW'),
+      readFile = lib
+          .lookupFunction<
+            Int32 Function(
+              IntPtr,
+              Pointer<Uint8>,
+              Uint32,
+              Pointer<Uint32>,
+              Pointer<_Overlapped>,
+            ),
             int Function(
-                int, Pointer<IntPtr>, int, int)>('WaitForMultipleObjects'),
-        waitForSingleObject = lib.lookupFunction<
+              int,
+              Pointer<Uint8>,
+              int,
+              Pointer<Uint32>,
+              Pointer<_Overlapped>,
+            )
+          >('ReadFile'),
+      writeFile = lib
+          .lookupFunction<
+            Int32 Function(
+              IntPtr,
+              Pointer<Uint8>,
+              Uint32,
+              Pointer<Uint32>,
+              Pointer<_Overlapped>,
+            ),
+            int Function(
+              int,
+              Pointer<Uint8>,
+              int,
+              Pointer<Uint32>,
+              Pointer<_Overlapped>,
+            )
+          >('WriteFile'),
+      getOverlappedResult = lib
+          .lookupFunction<
+            Int32 Function(
+              IntPtr,
+              Pointer<_Overlapped>,
+              Pointer<Uint32>,
+              Int32,
+            ),
+            int Function(int, Pointer<_Overlapped>, Pointer<Uint32>, int)
+          >('GetOverlappedResult'),
+      cancelIoEx = lib
+          .lookupFunction<
+            Int32 Function(IntPtr, Pointer<_Overlapped>),
+            int Function(int, Pointer<_Overlapped>)
+          >('CancelIoEx'),
+      createEventW = lib
+          .lookupFunction<
+            IntPtr Function(Pointer<Void>, Int32, Int32, Pointer<Utf16>),
+            int Function(Pointer<Void>, int, int, Pointer<Utf16>)
+          >('CreateEventW'),
+      setEvent = lib.lookupFunction<Int32 Function(IntPtr), int Function(int)>(
+        'SetEvent',
+      ),
+      resetEvent = lib
+          .lookupFunction<Int32 Function(IntPtr), int Function(int)>(
+            'ResetEvent',
+          ),
+      waitForMultipleObjects = lib
+          .lookupFunction<
+            Uint32 Function(Uint32, Pointer<IntPtr>, Int32, Uint32),
+            int Function(int, Pointer<IntPtr>, int, int)
+          >('WaitForMultipleObjects'),
+      waitForSingleObject = lib
+          .lookupFunction<
             Uint32 Function(IntPtr, Uint32),
-            int Function(int, int)>('WaitForSingleObject'),
-        closeHandle = lib
-            .lookupFunction<Int32 Function(IntPtr), int Function(int)>(
-                'CloseHandle'),
-        getLastError =
-            lib.lookupFunction<Uint32 Function(), int Function()>(
-                'GetLastError',
-                isLeaf: true);
+            int Function(int, int)
+          >('WaitForSingleObject'),
+      closeHandle = lib
+          .lookupFunction<Int32 Function(IntPtr), int Function(int)>(
+            'CloseHandle',
+          ),
+      getLastError = lib.lookupFunction<Uint32 Function(), int Function()>(
+        'GetLastError',
+        isLeaf: true,
+      );
 
   /// Lazy per-isolate singleton — `kernel32.dll` opens on first access,
   /// which only ever happens on Windows.
-  static final _Kernel32 instance =
-      _Kernel32._(DynamicLibrary.open('kernel32.dll'));
+  static final _Kernel32 instance = _Kernel32._(
+    DynamicLibrary.open('kernel32.dll'),
+  );
 
   final int Function(Pointer<Utf16>, int, int, Pointer<Void>, int, int, int)
-      createFileW;
+  createFileW;
   final int Function(Pointer<Utf16>, int) waitNamedPipeW;
   final int Function(
-          int, Pointer<Uint8>, int, Pointer<Uint32>, Pointer<_Overlapped>)
-      readFile;
+    int,
+    Pointer<Uint8>,
+    int,
+    Pointer<Uint32>,
+    Pointer<_Overlapped>,
+  )
+  readFile;
   final int Function(
-          int, Pointer<Uint8>, int, Pointer<Uint32>, Pointer<_Overlapped>)
-      writeFile;
+    int,
+    Pointer<Uint8>,
+    int,
+    Pointer<Uint32>,
+    Pointer<_Overlapped>,
+  )
+  writeFile;
   final int Function(int, Pointer<_Overlapped>, Pointer<Uint32>, int)
-      getOverlappedResult;
+  getOverlappedResult;
   final int Function(int, Pointer<_Overlapped>) cancelIoEx;
   final int Function(Pointer<Void>, int, int, Pointer<Utf16>) createEventW;
   final int Function(int) setEvent;
@@ -228,8 +286,10 @@ final class WindowsPipeConnection implements IpcConnection {
   /// and the deadline live in [_connectSync], off the main isolate.
   /// Failures surface as [PipeError] — `client.dart` maps them to
   /// `DaemonUnreachable`, exactly like a unix `SocketException`.
-  static Future<WindowsPipeConnection> connect(String name,
-      {required Duration timeout}) async {
+  static Future<WindowsPipeConnection> connect(
+    String name, {
+    required Duration timeout,
+  }) async {
     final timeoutMs = timeout.inMilliseconds;
     final handle = await Isolate.run(() => _connectSync(name, timeoutMs));
     final k32 = _Kernel32.instance;
@@ -244,7 +304,9 @@ final class WindowsPipeConnection implements IpcConnection {
     final port = ReceivePort();
     final connection = WindowsPipeConnection._(handle, cancelEvent, port);
     await Isolate.spawn(
-        _readLoop, _ReaderArgs(handle, cancelEvent, _chunkBytes, port.sendPort));
+      _readLoop,
+      _ReaderArgs(handle, cancelEvent, _chunkBytes, port.sendPort),
+    );
     return connection;
   }
 
@@ -319,8 +381,15 @@ int _connectSync(String name, int timeoutMs) {
   final namePtr = name.toNativeUtf16();
   try {
     while (true) {
-      final handle = k32.createFileW(namePtr, _genericRead | _genericWrite,
-          0, nullptr, _openExisting, _fileFlagOverlapped, 0);
+      final handle = k32.createFileW(
+        namePtr,
+        _genericRead | _genericWrite,
+        0,
+        nullptr,
+        _openExisting,
+        _fileFlagOverlapped,
+        0,
+      );
       if (handle != _invalidHandleValue) return handle;
       final err = k32.getLastError();
       if (err != _errorPipeBusy) {
@@ -369,11 +438,12 @@ void _writeSync(int handle, Uint8List bytes) {
         ..hEvent = event;
       k32.resetEvent(event);
       final ok = k32.writeFile(
-          handle,
-          Pointer<Uint8>.fromAddress(buf.address + offset),
-          bytes.length - offset,
-          nullptr,
-          overlapped);
+        handle,
+        Pointer<Uint8>.fromAddress(buf.address + offset),
+        bytes.length - offset,
+        nullptr,
+        overlapped,
+      );
       if (ok == 0) {
         // FALSE is the NORMAL overlapped path (ERROR_IO_PENDING). We do NOT
         // read GetLastError to confirm that: a GC at WriteFile's FFI return
@@ -456,8 +526,13 @@ void _readLoop(_ReaderArgs args) {
         ..offsetHigh = 0
         ..hEvent = readEvent;
       k32.resetEvent(readEvent);
-      final ok =
-          k32.readFile(args.handle, buf, args.chunkBytes, nullptr, overlapped);
+      final ok = k32.readFile(
+        args.handle,
+        buf,
+        args.chunkBytes,
+        nullptr,
+        overlapped,
+      );
       if (ok == 0) {
         final err = k32.getLastError();
         // err != 0 guard: like the write path, GetLastError can be clobbered
@@ -482,8 +557,7 @@ void _readLoop(_ReaderArgs args) {
         terminal = _errorOperationAborted;
         break;
       }
-      if (k32.getOverlappedResult(args.handle, overlapped, bytesRead, 1) ==
-          0) {
+      if (k32.getOverlappedResult(args.handle, overlapped, bytesRead, 1) == 0) {
         terminal = k32.getLastError();
         break;
       }

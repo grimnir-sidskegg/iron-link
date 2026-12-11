@@ -50,18 +50,29 @@ class TrayIconRenderer {
     final canvas = ui.Canvas(recorder);
     canvas.drawImageRect(
       _emblem,
-      ui.Rect.fromLTWH(0, 0, _emblem.width.toDouble(), _emblem.height.toDouble()),
+      ui.Rect.fromLTWH(
+        0,
+        0,
+        _emblem.width.toDouble(),
+        _emblem.height.toDouble(),
+      ),
       ui.Rect.fromLTWH(0, 0, s, s),
       ui.Paint()..filterQuality = ui.FilterQuality.medium,
     );
     // Status dot with a dark ring so it reads on light or dark panels.
     final r = s * 0.30;
     final c = ui.Offset(s - r - s * 0.04, s - r - s * 0.04);
-    canvas.drawCircle(c, r + s * 0.07, ui.Paint()..color = const ui.Color(0xFF0E1116));
+    canvas.drawCircle(
+      c,
+      r + s * 0.07,
+      ui.Paint()..color = const ui.Color(0xFF0E1116),
+    );
     canvas.drawCircle(c, r, ui.Paint()..color = dot);
 
     final image = await recorder.endRecording().toImage(size, size);
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
+    final bytes = await image.toByteData(
+      format: ui.ImageByteFormat.rawStraightRgba,
+    );
     image.dispose();
     if (bytes == null) {
       throw StateError('tray icon raster (${size}px) returned no bytes');

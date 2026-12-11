@@ -18,7 +18,12 @@ sealed class Request {
 /// `activate` — the only verb that starts cores. Nulls mean the store's
 /// active profile / node / routing.
 final class ActivateRequest extends Request {
-  const ActivateRequest({this.profile, this.node, this.routing, this.tun = false});
+  const ActivateRequest({
+    this.profile,
+    this.node,
+    this.routing,
+    this.tun = false,
+  });
 
   final String? profile;
   final String? node;
@@ -27,12 +32,12 @@ final class ActivateRequest extends Request {
 
   @override
   Map<String, Object?> toJson() => {
-        'command': 'activate',
-        'profile': profile,
-        'node': node,
-        'routing': routing,
-        'tun': tun,
-      };
+    'command': 'activate',
+    'profile': profile,
+    'node': node,
+    'routing': routing,
+    'tun': tun,
+  };
 }
 
 /// `stop` — the embedded cores stop as one unit. [role] exists only for
@@ -117,10 +122,10 @@ final class TrafficDestinationsRequest extends Request {
 
   @override
   Map<String, Object?> toJson() => {
-        'command': 'traffic_destinations',
-        if (app != null) 'app': app,
-        if (since != null) 'since': since,
-      };
+    'command': 'traffic_destinations',
+    if (app != null) 'app': app,
+    if (since != null) 'since': since,
+  };
 }
 
 /// `doctor` — run the connection doctor (the "Doctor" tab): a battery of
@@ -176,7 +181,10 @@ final class CreateProfileRequest extends Request {
   final String profile;
 
   @override
-  Map<String, Object?> toJson() => {'command': 'create_profile', 'profile': profile};
+  Map<String, Object?> toJson() => {
+    'command': 'create_profile',
+    'profile': profile,
+  };
 }
 
 /// `delete_profile`.
@@ -186,7 +194,10 @@ final class DeleteProfileRequest extends Request {
   final String profile;
 
   @override
-  Map<String, Object?> toJson() => {'command': 'delete_profile', 'profile': profile};
+  Map<String, Object?> toJson() => {
+    'command': 'delete_profile',
+    'profile': profile,
+  };
 }
 
 /// `set_active_profile`.
@@ -196,8 +207,10 @@ final class SetActiveProfileRequest extends Request {
   final String profile;
 
   @override
-  Map<String, Object?> toJson() =>
-      {'command': 'set_active_profile', 'profile': profile};
+  Map<String, Object?> toJson() => {
+    'command': 'set_active_profile',
+    'profile': profile,
+  };
 }
 
 /// `list_nodes` — null profile = the store's active profile.
@@ -208,9 +221,9 @@ final class ListNodesRequest extends Request {
 
   @override
   Map<String, Object?> toJson() => {
-        'command': 'list_nodes',
-        if (profile != null) 'profile': profile,
-      };
+    'command': 'list_nodes',
+    if (profile != null) 'profile': profile,
+  };
 }
 
 /// `select_node` — by node id; marks the store-active node.
@@ -256,10 +269,10 @@ final class SetNodePrefsRequest extends Request {
 
   @override
   Map<String, Object?> toJson() => {
-        'command': 'set_node_prefs',
-        'node': node,
-        if (coreOverride != null) 'core_override': coreOverride,
-      };
+    'command': 'set_node_prefs',
+    'node': node,
+    if (coreOverride != null) 'core_override': coreOverride,
+  };
 }
 
 /// `list_subscriptions`.
@@ -274,8 +287,12 @@ final class ListSubscriptionsRequest extends Request {
 /// outcome). Null name = derived from the URL host; null format = "auto"
 /// (detect on every fetch).
 final class AddSubscriptionRequest extends Request {
-  const AddSubscriptionRequest(this.url,
-      {this.name, this.allowInvalidCerts, this.format});
+  const AddSubscriptionRequest(
+    this.url, {
+    this.name,
+    this.allowInvalidCerts,
+    this.format,
+  });
 
   final String url;
   final String? name;
@@ -284,12 +301,12 @@ final class AddSubscriptionRequest extends Request {
 
   @override
   Map<String, Object?> toJson() => {
-        'command': 'add_subscription',
-        'url': url,
-        if (name != null) 'name': name,
-        if (allowInvalidCerts != null) 'allow_invalid_certs': allowInvalidCerts,
-        if (format != null) 'format': format,
-      };
+    'command': 'add_subscription',
+    'url': url,
+    if (name != null) 'name': name,
+    if (allowInvalidCerts != null) 'allow_invalid_certs': allowInvalidCerts,
+    if (format != null) 'format': format,
+  };
 }
 
 /// `refresh_subscriptions` — null [sub] = all enabled; an explicit sub
@@ -301,9 +318,9 @@ final class RefreshSubscriptionsRequest extends Request {
 
   @override
   Map<String, Object?> toJson() => {
-        'command': 'refresh_subscriptions',
-        if (sub != null) 'sub': sub,
-      };
+    'command': 'refresh_subscriptions',
+    if (sub != null) 'sub': sub,
+  };
 }
 
 /// `remove_subscription` — by id or name; removes the subscription's nodes
@@ -314,7 +331,10 @@ final class RemoveSubscriptionRequest extends Request {
   final String sub;
 
   @override
-  Map<String, Object?> toJson() => {'command': 'remove_subscription', 'sub': sub};
+  Map<String, Object?> toJson() => {
+    'command': 'remove_subscription',
+    'sub': sub,
+  };
 }
 
 /// `update_subscription` — edit a stored subscription's metadata. [sub] names
@@ -341,16 +361,15 @@ final class UpdateSubscriptionRequest extends Request {
 
   @override
   Map<String, Object?> toJson() => {
-        'command': 'update_subscription',
-        'sub': sub,
-        if (name != null) 'name': name,
-        if (url != null) 'url': url,
-        if (enabled != null) 'enabled': enabled,
-        if (allowInvalidCerts != null) 'allow_invalid_certs': allowInvalidCerts,
-        if (updateIntervalSec != null)
-          'update_interval_sec': updateIntervalSec,
-        if (format != null) 'format': format,
-      };
+    'command': 'update_subscription',
+    'sub': sub,
+    if (name != null) 'name': name,
+    if (url != null) 'url': url,
+    if (enabled != null) 'enabled': enabled,
+    if (allowInvalidCerts != null) 'allow_invalid_certs': allowInvalidCerts,
+    if (updateIntervalSec != null) 'update_interval_sec': updateIntervalSec,
+    if (format != null) 'format': format,
+  };
 }
 
 /// `list_routing`.
@@ -368,7 +387,10 @@ final class SelectRoutingRequest extends Request {
   final String routing;
 
   @override
-  Map<String, Object?> toJson() => {'command': 'select_routing', 'routing': routing};
+  Map<String, Object?> toJson() => {
+    'command': 'select_routing',
+    'routing': routing,
+  };
 }
 
 /// `get_routing` — ONE config as its full JSON document (by id or name),
@@ -379,7 +401,10 @@ final class GetRoutingRequest extends Request {
   final String routing;
 
   @override
-  Map<String, Object?> toJson() => {'command': 'get_routing', 'routing': routing};
+  Map<String, Object?> toJson() => {
+    'command': 'get_routing',
+    'routing': routing,
+  };
 }
 
 /// `routing_schema` — the condition-field schema for routing forms,
@@ -398,7 +423,10 @@ final class RemoveRoutingRequest extends Request {
   final String routing;
 
   @override
-  Map<String, Object?> toJson() => {'command': 'remove_routing', 'routing': routing};
+  Map<String, Object?> toJson() => {
+    'command': 'remove_routing',
+    'routing': routing,
+  };
 }
 
 /// `get_settings` — the effective daemon-global settings document
@@ -418,8 +446,10 @@ final class SetSettingsRequest extends Request {
   final Settings settings;
 
   @override
-  Map<String, Object?> toJson() =>
-      {'command': 'set_settings', 'settings': settings.toJson()};
+  Map<String, Object?> toJson() => {
+    'command': 'set_settings',
+    'settings': settings.toJson(),
+  };
 }
 
 /// `upsert_routing` — the full routing config JSON (the store shape),
@@ -430,8 +460,10 @@ final class UpsertRoutingRequest extends Request {
   final Map<String, Object?> routingConfig;
 
   @override
-  Map<String, Object?> toJson() =>
-      {'command': 'upsert_routing', 'routing_config': routingConfig};
+  Map<String, Object?> toJson() => {
+    'command': 'upsert_routing',
+    'routing_config': routingConfig,
+  };
 }
 
 /// `get_group` — ONE user group's stored spec (by id or name), the read half
@@ -480,9 +512,9 @@ final class CheckUpdateRequest extends Request {
 
   @override
   Map<String, Object?> toJson() => {
-        'command': 'check_update',
-        if (force) 'force': true,
-      };
+    'command': 'check_update',
+    if (force) 'force': true,
+  };
 }
 
 /// `download_update` — start the async installer download (Windows only).
@@ -517,9 +549,9 @@ final class LogHistoryRequest extends Request {
 
   @override
   Map<String, Object?> toJson() => {
-        'command': 'log_history',
-        if (limit != null) 'log_limit': limit,
-      };
+    'command': 'log_history',
+    if (limit != null) 'log_limit': limit,
+  };
 }
 
 /// `log_files` — the rotated log files on the daemon's disk, oldest → newest.
@@ -540,8 +572,8 @@ final class LogReadRequest extends Request {
 
   @override
   Map<String, Object?> toJson() => {
-        'command': 'log_read',
-        'log_file': file,
-        if (offset > 0) 'log_offset': offset,
-      };
+    'command': 'log_read',
+    'log_file': file,
+    if (offset > 0) 'log_offset': offset,
+  };
 }

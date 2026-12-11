@@ -74,7 +74,9 @@ class _ProfilePillState extends State<ProfilePill> {
         const PopupMenuDivider(),
         const PopupMenuItem(value: ('new', ''), child: Text('New profile…')),
         const PopupMenuItem(
-            value: ('manage', ''), child: Text('Manage profiles…')),
+          value: ('manage', ''),
+          child: Text('Manage profiles…'),
+        ),
       ],
     );
     if (choice == null || !mounted) return;
@@ -152,11 +154,14 @@ class _ProfilePillState extends State<ProfilePill> {
                     color: t.accentSoft,
                     borderRadius: BorderRadius.circular(9),
                   ),
-                  child: Text(mono,
-                      style: TextStyle(
-                          color: t.accentStrong,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13)),
+                  child: Text(
+                    mono,
+                    style: TextStyle(
+                      color: t.accentStrong,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 9),
                 Column(
@@ -170,13 +175,16 @@ class _ProfilePillState extends State<ProfilePill> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: t.text,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600),
+                          color: t.text,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                    Text('default profile',
-                        style: TextStyle(color: t.faint, fontSize: 10.5)),
+                    Text(
+                      'default profile',
+                      style: TextStyle(color: t.faint, fontSize: 10.5),
+                    ),
                   ],
                 ),
               ],
@@ -193,8 +201,7 @@ class _ProfilePillState extends State<ProfilePill> {
 /// [onDeleted] fires per successful delete so the opener knows to refetch
 /// its label and hint the store change.
 class _ManageProfilesDialog extends StatefulWidget {
-  const _ManageProfilesDialog(
-      {required this.client, required this.onDeleted});
+  const _ManageProfilesDialog({required this.client, required this.onDeleted});
 
   final DaemonClient client;
   final VoidCallback onDeleted;
@@ -228,8 +235,11 @@ class _ManageProfilesDialogState extends State<_ManageProfilesDialog> {
   }
 
   Future<void> _delete(String name) async {
-    if (!await confirm(context, 'Delete profile',
-        'Delete "$name" with all its nodes and routing?')) {
+    if (!await confirm(
+      context,
+      'Delete profile',
+      'Delete "$name" with all its nodes and routing?',
+    )) {
       return;
     }
     if (!mounted) return;
@@ -250,20 +260,27 @@ class _ManageProfilesDialogState extends State<_ManageProfilesDialog> {
             ? SizedBox(
                 height: 64,
                 child: Center(
-                    child: _error == null
-                        ? const CircularProgressIndicator()
-                        : Text(_error!,
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.error))),
+                  child: _error == null
+                      ? const CircularProgressIndicator()
+                      : Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                ),
               )
             : SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_error != null)
-                      Text(_error!,
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.error)),
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
                     for (final name in profiles.profiles)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -293,8 +310,9 @@ class _ManageProfilesDialogState extends State<_ManageProfilesDialog> {
       ),
       actions: [
         FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close')),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
       ],
     );
   }

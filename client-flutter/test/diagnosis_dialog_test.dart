@@ -13,14 +13,15 @@ import 'package:iron_link_flutter/src/ui/dialogs.dart';
 import 'package:iron_link_flutter/src/wire/wire.dart';
 
 Widget _host(Future<DiagnosisInfo> pending) => MaterialApp(
-      home: Scaffold(
-        body: DiagnosisDialog(node: 'tokyo', pending: pending),
-      ),
-    );
+  home: Scaffold(
+    body: DiagnosisDialog(node: 'tokyo', pending: pending),
+  ),
+);
 
 void main() {
-  testWidgets('shows a spinner immediately while the probe is in flight',
-      (tester) async {
+  testWidgets('shows a spinner immediately while the probe is in flight', (
+    tester,
+  ) async {
     final probe = Completer<DiagnosisInfo>();
     await tester.pumpWidget(_host(probe.future));
 
@@ -30,16 +31,22 @@ void main() {
     expect(find.text('Close'), findsOneWidget);
 
     // Verdict lands → the spinner is replaced by the staged report.
-    probe.complete(const DiagnosisInfo(
-      node: 'tokyo',
-      ok: false,
-      failedStage: 'handshake',
-      stages: [
-        StageInfo(stage: 'resolve', ok: true, durationMs: 12),
-        StageInfo(
-            stage: 'handshake', ok: false, durationMs: 5000, error: 'timeout'),
-      ],
-    ));
+    probe.complete(
+      const DiagnosisInfo(
+        node: 'tokyo',
+        ok: false,
+        failedStage: 'handshake',
+        stages: [
+          StageInfo(stage: 'resolve', ok: true, durationMs: 12),
+          StageInfo(
+            stage: 'handshake',
+            ok: false,
+            durationMs: 5000,
+            error: 'timeout',
+          ),
+        ],
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -49,8 +56,9 @@ void main() {
     expect(find.text('timeout'), findsOneWidget);
   });
 
-  testWidgets('renders the daemon error inside the same window',
-      (tester) async {
+  testWidgets('renders the daemon error inside the same window', (
+    tester,
+  ) async {
     final probe = Completer<DiagnosisInfo>();
     await tester.pumpWidget(_host(probe.future));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);

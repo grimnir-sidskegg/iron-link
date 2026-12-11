@@ -26,7 +26,8 @@ final daemonBinary =
 /// seq 7) — served back to the daemon over loopback in the override case.
 const updateFixtureDir = '../daemon-go/internal/update/testdata';
 
-const shareLink = 'vless://11111111-2222-3333-4444-555555555555@example.com:443'
+const shareLink =
+    'vless://11111111-2222-3333-4444-555555555555@example.com:443'
     '?security=reality&sni=cdn.example.com&pbk=KEY&fp=chrome&sid=0123abcd'
     '&type=tcp#Smoke';
 
@@ -42,20 +43,25 @@ class _LiveDaemon {
   final DaemonClient client;
   final List<String> stderrLines;
 
-  static Future<_LiveDaemon> start(File binary,
-      {Map<String, String> env = const {}}) async {
+  static Future<_LiveDaemon> start(
+    File binary, {
+    Map<String, String> env = const {},
+  }) async {
     final scratch = Directory.systemTemp.createTempSync('iron-link-smoke-');
     // Unique per-run pipe name so the smoke never collides with a user
     // daemon on \\.\pipe\iron-link, nor with a second instance of this run.
     final socket = Platform.isWindows
         ? '\\\\.\\pipe\\iron-link-test-$pid-${_seq++}'
         : '${scratch.path}/iron-link.sock';
-    final process =
-        await Process.start(binary.absolute.path, const [], environment: {
-      'IRON_LINK_CONFIG_DIR': '${scratch.path}/config',
-      'IRON_LINK_SOCKET': socket,
-      ...env,
-    });
+    final process = await Process.start(
+      binary.absolute.path,
+      const [],
+      environment: {
+        'IRON_LINK_CONFIG_DIR': '${scratch.path}/config',
+        'IRON_LINK_SOCKET': socket,
+        ...env,
+      },
+    );
     // Drain output so the daemon never blocks on a full pipe; stderr is
     // kept line by line (the startup log lands there).
     process.stdout.drain<void>();
@@ -92,7 +98,7 @@ class _LiveDaemon {
     await process.exitCode;
     // Windows can hold file locks for a beat after the process exits;
     // retry the scratch cleanup instead of failing the whole suite.
-    for (var attempt = 0;; attempt++) {
+    for (var attempt = 0; ; attempt++) {
       try {
         scratch.deleteSync(recursive: true);
         break;
@@ -107,8 +113,11 @@ class _LiveDaemon {
 void main() {
   final binary = File(daemonBinary);
   if (!binary.existsSync()) {
-    test('live smoke (skipped: $daemonBinary not built)', () {},
-        skip: 'build the daemon first: see AGENTS.md');
+    test(
+      'live smoke (skipped: $daemonBinary not built)',
+      () {},
+      skip: 'build the daemon first: see AGENTS.md',
+    );
     return;
   }
 
@@ -170,9 +179,10 @@ void main() {
     final routing = await client.listRouting();
     final mine = routing.firstWhere((r) => r.name == 'smoke-basic');
     await client.selectRouting(mine.id);
-    expect((await client.listRouting())
-        .firstWhere((r) => r.id == mine.id)
-        .active, isTrue);
+    expect(
+      (await client.listRouting()).firstWhere((r) => r.id == mine.id).active,
+      isTrue,
+    );
     await client.removeRouting(mine.id);
     expect((await client.listRouting()).where((r) => r.id == mine.id), isEmpty);
   });
@@ -189,8 +199,9 @@ void main() {
       ],
       'default_target': 'Direct',
     });
-    final mine =
-        (await client.listRouting()).firstWhere((r) => r.name == 'smoke-edit');
+    final mine = (await client.listRouting()).firstWhere(
+      (r) => r.name == 'smoke-edit',
+    );
 
     final doc = await client.getRouting(mine.id);
     expect(doc['id'], mine.id);
@@ -210,27 +221,35 @@ void main() {
     await client.removeRouting(mine.id);
   });
 
-  test('settings lifecycle: defaults → set → readback → reject invalid',
-      () async {
-    final defaults = await client.getSettings();
-    expect(defaults.socksPort, 10808);
-    expect(defaults.lanBypass.cidrs, hasLength(3)); // link-local / ULA (RFC1918 moved to an immutable route rule)
+  test(
+    'settings lifecycle: defaults → set → readback → reject invalid',
+    () async {
+      final defaults = await client.getSettings();
+      expect(defaults.socksPort, 10808);
+      expect(
+        defaults.lanBypass.cidrs,
+        hasLength(3),
+      ); // link-local / ULA (RFC1918 moved to an immutable route rule)
 
-    defaults.logLevel = 'warn';
-    defaults.dns.viaTunnel = true;
-    defaults.lanBypass.cidrs.add('100.64.0.0/10');
-    final reply = await client.setSettings(defaults);
-    expect(reply.needsReactivation, isFalse,
-        reason: 'no session is running in the smoke daemon');
+      defaults.logLevel = 'warn';
+      defaults.dns.viaTunnel = true;
+      defaults.lanBypass.cidrs.add('100.64.0.0/10');
+      final reply = await client.setSettings(defaults);
+      expect(
+        reply.needsReactivation,
+        isFalse,
+        reason: 'no session is running in the smoke daemon',
+      );
 
-    final readback = await client.getSettings();
-    expect(readback.logLevel, 'warn');
-    expect(readback.dns.viaTunnel, isTrue);
-    expect(readback.lanBypass.cidrs, contains('100.64.0.0/10'));
+      final readback = await client.getSettings();
+      expect(readback.logLevel, 'warn');
+      expect(readback.dns.viaTunnel, isTrue);
+      expect(readback.lanBypass.cidrs, contains('100.64.0.0/10'));
 
-    readback.socksPort = -5;
-    expect(client.setSettings(readback), throwsA(isA<DaemonError>()));
-  });
+      readback.socksPort = -5;
+      expect(client.setSettings(readback), throwsA(isA<DaemonError>()));
+    },
+  );
 
   test('daemon errors surface as DaemonError', () async {
     expect(client.switchNode('no-such-node'), throwsA(isA<DaemonError>()));
@@ -255,69 +274,87 @@ void main() {
     expect(st.transport, 'direct', reason: 'no session, both flags default ON');
   });
 
-  test('check_update force: IRON_LINK_UPDATE_URL reaches a local manifest',
-      () async {
-    final manifest = File('$updateFixtureDir/update.json').readAsBytesSync();
-    final signature =
-        File('$updateFixtureDir/update.json.minisig').readAsBytesSync();
-    final served = <String>[];
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    server.listen((req) {
-      served.add(req.uri.path);
-      final body = switch (req.uri.path) {
-        '/update.json' => manifest,
-        '/update.json.minisig' => signature,
-        _ => null,
-      };
-      if (body == null) {
-        req.response.statusCode = HttpStatus.notFound;
-      } else {
-        req.response.add(body);
-      }
-      req.response.close();
-    });
-    final url = 'http://127.0.0.1:${server.port}/update.json';
+  test(
+    'check_update force: IRON_LINK_UPDATE_URL reaches a local manifest',
+    () async {
+      final manifest = File('$updateFixtureDir/update.json').readAsBytesSync();
+      final signature = File('$updateFixtureDir/update.json.minisig')
+          .readAsBytesSync();
+      final served = <String>[];
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((req) {
+        served.add(req.uri.path);
+        final body = switch (req.uri.path) {
+          '/update.json' => manifest,
+          '/update.json.minisig' => signature,
+          _ => null,
+        };
+        if (body == null) {
+          req.response.statusCode = HttpStatus.notFound;
+        } else {
+          req.response.add(body);
+        }
+        req.response.close();
+      });
+      final url = 'http://127.0.0.1:${server.port}/update.json';
 
-    // A second daemon (own scratch + endpoint) started with the override.
-    final second = await _LiveDaemon.start(binary,
-        env: {'IRON_LINK_UPDATE_URL': url});
-    try {
-      expect(await second.sawLog('overridden by IRON_LINK_UPDATE_URL'), isTrue,
-          reason: 'startup log: ${second.stderrLines}');
-      final st = await second.client.checkUpdate(force: true);
-      expect(served, ['/update.json', '/update.json.minisig'],
-          reason: 'the override host must serve manifest + signature');
-      expect(st.checkedAt, isNotNull, reason: 'signature verified, manifest evaluated');
-      expect(st.latestVersion, 'v1.2.3');
-      expect(st.notesUrl, 'https://example.com/iron-link/notes/v1.2.3');
-      expect(st.transport, 'direct');
-      // The verdict hinges on the daemon's own stamp and clock, neither of
-      // which this harness can pin. normalizeCurrentVersion (internal/update)
-      // maps two stamps to the no-compare sentinel, so the fixture is never
-      // offered against them: an unstamped "dev" build, and any CI dispatch
-      // build (v0.0.0-<sha>, kept a sentinel on purpose so tester builds
-      // never downgrade themselves onto a real release). An expired manifest
-      // (the fixture lapses on 2027-02-23) is cached stale and likewise not
-      // offered. A real tag build may sort at or above the fixture's v1.2.3,
-      // so its verdict is left unpinned.
-      final current = st.currentVersion;
-      final reason = 'current $current, stale ${st.stale}';
-      if (current == 'dev' || current.startsWith('v0.0.0') || st.stale) {
-        expect(st.available, isFalse, reason: reason);
+      // A second daemon (own scratch + endpoint) started with the override.
+      final second = await _LiveDaemon.start(
+        binary,
+        env: {'IRON_LINK_UPDATE_URL': url},
+      );
+      try {
+        expect(
+          await second.sawLog('overridden by IRON_LINK_UPDATE_URL'),
+          isTrue,
+          reason: 'startup log: ${second.stderrLines}',
+        );
+        final st = await second.client.checkUpdate(force: true);
+        expect(served, [
+          '/update.json',
+          '/update.json.minisig',
+        ], reason: 'the override host must serve manifest + signature');
+        expect(
+          st.checkedAt,
+          isNotNull,
+          reason: 'signature verified, manifest evaluated',
+        );
+        expect(st.latestVersion, 'v1.2.3');
+        expect(st.notesUrl, 'https://example.com/iron-link/notes/v1.2.3');
+        expect(st.transport, 'direct');
+        // The verdict hinges on the daemon's own stamp and clock, neither of
+        // which this harness can pin. normalizeCurrentVersion (internal/update)
+        // maps two stamps to the no-compare sentinel, so the fixture is never
+        // offered against them: an unstamped "dev" build, and any CI dispatch
+        // build (v0.0.0-<sha>, kept a sentinel on purpose so tester builds
+        // never downgrade themselves onto a real release). An expired manifest
+        // (the fixture lapses on 2027-02-23) is cached stale and likewise not
+        // offered. A real tag build may sort at or above the fixture's v1.2.3,
+        // so its verdict is left unpinned.
+        final current = st.currentVersion;
+        final reason = 'current $current, stale ${st.stale}';
+        if (current == 'dev' || current.startsWith('v0.0.0') || st.stale) {
+          expect(st.available, isFalse, reason: reason);
+        }
+        expect(st.downloadState, isEmpty);
+      } finally {
+        await second.stop();
+        await server.close(force: true);
       }
-      expect(st.downloadState, isEmpty);
-    } finally {
-      await second.stop();
-      await server.close(force: true);
-    }
-  });
+    },
+  );
 
   test('download_update / apply_update: notify-only off Windows', () async {
     // Windows has a downloadable channel; its verbs would run for real
     // against the fixture's example.com artifact, so only Linux pins the
     // platform gate here.
-    final notSupported = throwsA(isA<DaemonError>()
-        .having((e) => e.message, 'message', contains('not supported')));
+    final notSupported = throwsA(
+      isA<DaemonError>().having(
+        (e) => e.message,
+        'message',
+        contains('not supported'),
+      ),
+    );
     await expectLater(client.downloadUpdate(), notSupported);
     await expectLater(client.applyUpdate(), notSupported);
   }, skip: Platform.isLinux ? null : 'Linux-only: the not-supported gate');

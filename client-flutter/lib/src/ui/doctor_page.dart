@@ -99,15 +99,19 @@ class _DoctorPageState extends State<DoctorPage> {
   Future<void> _apply(DoctorRemedy remedy) async {
     final ok = await guardOk(context, () async {
       final settings = await widget.client.getSettings();
-      if (remedy.dnsStrategy != null) settings.dns.strategy = remedy.dnsStrategy!;
+      if (remedy.dnsStrategy != null) {
+        settings.dns.strategy = remedy.dnsStrategy!;
+      }
       if (remedy.dnsServers != null) settings.dns.servers = remedy.dnsServers!;
       if (remedy.dnsViaTunnel != null) {
         settings.dns.viaTunnel = remedy.dnsViaTunnel!;
       }
       final reply = await widget.client.setSettings(settings);
       if (reply.needsReactivation && mounted) {
-        showSnack(context,
-            'Saved — reconnect to apply it to the running session.');
+        showSnack(
+          context,
+          'Saved — reconnect to apply it to the running session.',
+        );
       }
     });
     if (ok && mounted) await _run();
@@ -134,11 +138,11 @@ class _DoctorPageState extends State<DoctorPage> {
                       Text('Doctor', style: context.screenTitle),
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Text('Connection health checks.',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(color: t.dim)),
+                        child: Text(
+                          'Connection health checks.',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: t.dim),
+                        ),
                       ),
                     ],
                   ),
@@ -154,9 +158,10 @@ class _DoctorPageState extends State<DoctorPage> {
           ),
           if (_running)
             LinearProgressIndicator(
-                minHeight: 2,
-                backgroundColor: t.border,
-                color: t.accent),
+              minHeight: 2,
+              backgroundColor: t.border,
+              color: t.accent,
+            ),
           Expanded(child: _body()),
         ],
       ),
@@ -178,13 +183,15 @@ class _DoctorPageState extends State<DoctorPage> {
 
     final children = <Widget>[
       // ---- General: the auto-run battery + the "probe all nodes" action ----
-      _sectionHeader('General',
-          action: _actionButton(
-            label: 'Run checks',
-            icon: Icons.refresh,
-            running: _running,
-            onPressed: _running ? null : _run,
-          )),
+      _sectionHeader(
+        'General',
+        action: _actionButton(
+          label: 'Run checks',
+          icon: Icons.refresh,
+          running: _running,
+          onPressed: _running ? null : _run,
+        ),
+      ),
       _summary(checks),
       for (final c in checks) _CheckCard(check: c, onApply: _apply),
       Align(
@@ -209,17 +216,25 @@ class _DoctorPageState extends State<DoctorPage> {
     }
 
     // ---- Network report: provider reachability / DNS integrity / transports.
-    children.add(_sectionHeader('Network report',
+    children.add(
+      _sectionHeader(
+        'Network report',
         action: _actionButton(
           label: 'Run',
           icon: Icons.travel_explore,
           running: _runningNet,
           onPressed: _runningNet ? null : _runNetworkReport,
-        )));
+        ),
+      ),
+    );
     final netReport = _netReport;
     if (netReport == null) {
-      children.add(_hint('Characterizes how this network blocks — provider '
-          'reachability, DNS integrity, transports.'));
+      children.add(
+        _hint(
+          'Characterizes how this network blocks — provider '
+          'reachability, DNS integrity, transports.',
+        ),
+      );
     } else {
       for (final c in netReport) {
         children.add(_CheckCard(check: c, onApply: _apply));
@@ -228,17 +243,25 @@ class _DoctorPageState extends State<DoctorPage> {
 
     // ---- Docker / LAN forwarding (Linux only — auto_redirect is Linux-only).
     if (Platform.isLinux) {
-      children.add(_sectionHeader('Docker / LAN forwarding',
+      children.add(
+        _sectionHeader(
+          'Docker / LAN forwarding',
           action: _actionButton(
             label: 'Check',
             icon: Icons.dns_outlined,
             running: _runningDocker,
             onPressed: _runningDocker ? null : _runDocker,
-          )));
+          ),
+        ),
+      );
       final dockerChecks = _dockerChecks;
       if (dockerChecks == null) {
-        children.add(_hint('Checks whether the host firewall drops docker / '
-            'LAN builds while the VPN is up.'));
+        children.add(
+          _hint(
+            'Checks whether the host firewall drops docker / '
+            'LAN builds while the VPN is up.',
+          ),
+        );
       } else if (dockerChecks.isEmpty) {
         children.add(_hint('Not applicable on this system.'));
       } else {
@@ -321,11 +344,14 @@ class _DoctorPageState extends State<DoctorPage> {
               child: CircularProgressIndicator(strokeWidth: 2, color: t.accent),
             ),
             const SizedBox(width: 7),
-            Text(label,
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: t.accentStrong)),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: t.accentStrong,
+              ),
+            ),
           ],
         ),
       ),
@@ -337,11 +363,10 @@ class _DoctorPageState extends State<DoctorPage> {
     final t = context.iron;
     return Padding(
       padding: const EdgeInsets.only(left: 4, top: 2, bottom: 2),
-      child: Text(text,
-          style: Theme.of(context)
-              .textTheme
-              .bodySmall
-              ?.copyWith(color: t.dim)),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: t.dim),
+      ),
     );
   }
 
@@ -357,15 +382,15 @@ class _DoctorPageState extends State<DoctorPage> {
             Icons.error,
             t.danger,
             '$fails ${fails == 1 ? 'issue needs' : 'issues need'} attention'
-                '${warns > 0 ? ' · $warns warning${warns == 1 ? '' : 's'}' : ''}'
+                '${warns > 0 ? ' · $warns warning${warns == 1 ? '' : 's'}' : ''}',
           )
         : warns > 0
-            ? (
-                Icons.warning_amber_rounded,
-                app.warning,
-                '$warns warning${warns == 1 ? '' : 's'}'
-              )
-            : (Icons.check_circle, app.statusRunning, 'All checks passed');
+        ? (
+            Icons.warning_amber_rounded,
+            app.warning,
+            '$warns warning${warns == 1 ? '' : 's'}',
+          )
+        : (Icons.check_circle, app.statusRunning, 'All checks passed');
     return IronCard(
       tinted: color,
       child: Row(
@@ -373,9 +398,11 @@ class _DoctorPageState extends State<DoctorPage> {
           IronIconTile(icon, color: color),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(text,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: color, fontWeight: FontWeight.w600)),
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(color: color, fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),
@@ -415,9 +442,12 @@ class _CheckCard extends StatelessWidget {
                     if (check.summary.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Text(check.summary,
-                            style: theme.textTheme.bodyMedium
-                                ?.copyWith(color: t.dim)),
+                        child: Text(
+                          check.summary,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: t.dim,
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -436,8 +466,10 @@ class _CheckCard extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 3),
                       // Detail lines read as values — monospace, dim.
-                      child: Text(d,
-                          style: context.monoBodySmall?.copyWith(color: t.dim)),
+                      child: Text(
+                        d,
+                        style: context.monoBodySmall?.copyWith(color: t.dim),
+                      ),
                     ),
                 ],
               ),
@@ -448,8 +480,10 @@ class _CheckCard extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(check.remedy!.summary,
-                        style: theme.textTheme.bodyMedium),
+                    child: Text(
+                      check.remedy!.summary,
+                      style: theme.textTheme.bodyMedium,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   IronButton(
@@ -498,7 +532,11 @@ class _Centered extends StatelessWidget {
           children: [
             Icon(icon, size: 48, color: c),
             const SizedBox(height: 12),
-            Text(text, textAlign: TextAlign.center, style: TextStyle(color: c)),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c),
+            ),
           ],
         ),
       ),

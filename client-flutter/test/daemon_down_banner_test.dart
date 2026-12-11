@@ -19,10 +19,14 @@ import 'package:iron_link_flutter/src/ui/widgets/iron_widgets.dart';
 import 'package:iron_link_flutter/src/wire/wire.dart';
 
 const _stopped = ServiceReport(
-    ServiceState.stopped, 'The iron-link service is stopped.',
-    canStart: true);
-const _running = ServiceReport(ServiceState.running,
-    'The service is running but /dev/null is unreachable. See: journalctl -u iron-link');
+  ServiceState.stopped,
+  'The iron-link service is stopped.',
+  canStart: true,
+);
+const _running = ServiceReport(
+  ServiceState.running,
+  'The service is running but /dev/null is unreachable. See: journalctl -u iron-link',
+);
 
 /// Records the probes (with their cause) and the starts.
 class _Fakes {
@@ -47,21 +51,27 @@ class _Fakes {
 /// The Linux/Windows label; macOS reads "Start daemon" (its own test).
 final _startButton = find.widgetWithText(IronButton, 'Start service');
 
-Future<void> _pump(WidgetTester tester, DaemonSession session, _Fakes f,
-    {HostOs host = HostOs.linux}) async {
-  await tester.pumpWidget(MaterialApp(
-    home: Scaffold(
-      body: SingleChildScrollView(
-        child: StatusHeader(
-          client: session.client,
-          session: session,
-          host: host,
-          probe: f.probe,
-          start: f.start,
+Future<void> _pump(
+  WidgetTester tester,
+  DaemonSession session,
+  _Fakes f, {
+  HostOs host = HostOs.linux,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: StatusHeader(
+            client: session.client,
+            session: session,
+            host: host,
+            probe: f.probe,
+            start: f.start,
+          ),
         ),
       ),
     ),
-  ));
+  );
 }
 
 /// A dead socket, as the first failed connect records it.
@@ -77,8 +87,9 @@ DaemonSession _session({Object? cause = _enoent}) {
 }
 
 void main() {
-  testWidgets('headline, detail and Start when the service can be started',
-      (tester) async {
+  testWidgets('headline, detail and Start when the service can be started', (
+    tester,
+  ) async {
     final f = _Fakes();
     final session = _session();
     await _pump(tester, session, f);
@@ -105,35 +116,38 @@ void main() {
     expect(_startButton, findsNothing);
   });
 
-  testWidgets('the probe waits for the connect failure\'s cause, then runs once',
-      (tester) async {
-    final f = _Fakes();
-    final session = _session(cause: null);
-    await _pump(tester, session, f);
-    await tester.pump();
-    expect(find.text('Daemon unreachable at /dev/null.'), findsOneWidget);
-    expect(find.text(_stopped.detail), findsNothing);
-    expect(f.probes, isEmpty);
+  testWidgets(
+    'the probe waits for the connect failure\'s cause, then runs once',
+    (tester) async {
+      final f = _Fakes();
+      final session = _session(cause: null);
+      await _pump(tester, session, f);
+      await tester.pump();
+      expect(find.text('Daemon unreachable at /dev/null.'), findsOneWidget);
+      expect(find.text(_stopped.detail), findsNothing);
+      expect(f.probes, isEmpty);
 
-    const cause = SocketException('connect', osError: OSError('', 13));
-    session
-      ..unreachableCause = cause
-      ..notifyListeners();
-    await tester.pump();
-    expect(f.probes, [cause]);
-    await tester.pump(); // the report's frame
-    expect(find.text(_stopped.detail), findsOneWidget);
+      const cause = SocketException('connect', osError: OSError('', 13));
+      session
+        ..unreachableCause = cause
+        ..notifyListeners();
+      await tester.pump();
+      expect(f.probes, [cause]);
+      await tester.pump(); // the report's frame
+      expect(find.text(_stopped.detail), findsOneWidget);
 
-    // Later reconnect failures are not news.
-    session
-      ..unreachableCause = const SocketException('connect')
-      ..notifyListeners();
-    await tester.pump();
-    expect(f.probes, hasLength(1));
-  });
+      // Later reconnect failures are not news.
+      session
+        ..unreachableCause = const SocketException('connect')
+        ..notifyListeners();
+      await tester.pump();
+      expect(f.probes, hasLength(1));
+    },
+  );
 
-  testWidgets('Start: launched → held while busy, re-probed after a pause',
-      (tester) async {
+  testWidgets('Start: launched → held while busy, re-probed after a pause', (
+    tester,
+  ) async {
     final f = _Fakes();
     final session = _session();
     await _pump(tester, session, f);
@@ -151,8 +165,9 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('Start: cancelled → nothing; failed → a snackbar',
-      (tester) async {
+  testWidgets('Start: cancelled → nothing; failed → a snackbar', (
+    tester,
+  ) async {
     final f = _Fakes(outcome: (StartOutcome.cancelled, ''));
     final session = _session();
     await _pump(tester, session, f);
@@ -215,5 +230,6 @@ class _FailingClient extends DaemonClient {
       : Stream<Event>.error(DaemonUnreachable('/dev/null', cause));
 
   @override
-  Future<Response> status() async => throw DaemonUnreachable('/dev/null', cause);
+  Future<Response> status() async =>
+      throw DaemonUnreachable('/dev/null', cause);
 }

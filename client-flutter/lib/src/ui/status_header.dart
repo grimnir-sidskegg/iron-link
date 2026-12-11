@@ -109,7 +109,8 @@ class _StatusHeaderState extends State<StatusHeader> {
         // the daemon is reachable (its buttons are daemon calls, and the
         // daemon-down banner already owns that slot).
         final offered = s.offeredUpdate;
-        final showUpdate = s.connected &&
+        final showUpdate =
+            s.connected &&
             offered != null &&
             s.dismissedUpdateVersion != offered.latestVersion;
         return Column(
@@ -255,8 +256,9 @@ class _PowerOrb extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               running ? 'Connected' : 'Disconnected',
-              style: context.displayWord
-                  ?.copyWith(color: running ? t.text : t.dim),
+              style: context.displayWord?.copyWith(
+                color: running ? t.text : t.dim,
+              ),
             ),
           ),
         ),
@@ -371,9 +373,8 @@ class _ModePicker extends StatelessWidget {
             connected
                 ? 'Pick a node below, choose a mode, then power on.'
                 : 'Start the daemon to connect.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: t.faint),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: t.faint),
           ),
         ),
       ],
@@ -406,31 +407,35 @@ class _Pipeline extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.iron;
     final animate = running && !IronScope.reduceMotionOf(context);
-    Widget level(Widget child) =>
-        SizedBox(height: _orbBox, child: Center(child: child));
+    Widget level(Widget child) => SizedBox(
+      height: _orbBox,
+      child: Center(child: child),
+    );
     Widget thread() => Expanded(
-          child: level(Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: PipelineThread(
-              animate: animate,
-              accent: running ? t.accent : t.faint,
-              idle: t.faint,
-              height: 16,
-            ),
-          )),
-        );
+      child: level(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: PipelineThread(
+            animate: animate,
+            accent: running ? t.accent : t.faint,
+            idle: t.faint,
+            height: 16,
+          ),
+        ),
+      ),
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        level(IronEndNode(icon: Icons.laptop_mac, label: 'You', active: running)),
+        level(
+          IronEndNode(icon: Icons.laptop_mac, label: 'You', active: running),
+        ),
         thread(),
         orb,
         thread(),
-        level(_ServerPill(
-          session: session,
-          running: running,
-          onTap: onServerTap,
-        )),
+        level(
+          _ServerPill(session: session, running: running, onTap: onServerTap),
+        ),
       ],
     );
   }
@@ -603,7 +608,8 @@ class _DaemonDownBannerState extends State<_DaemonDownBanner> {
   @override
   Widget build(BuildContext context) {
     final t = context.iron;
-    final body = Theme.of(context).textTheme.bodyMedium?.copyWith(color: t.text);
+    final body = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: t.text);
     final report = _report;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -618,8 +624,10 @@ class _DaemonDownBannerState extends State<_DaemonDownBanner> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Daemon unreachable at ${widget.client.endpoint}.',
-                      style: body?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(
+                    'Daemon unreachable at ${widget.client.endpoint}.',
+                    style: body?.copyWith(fontWeight: FontWeight.w600),
+                  ),
                   if (report != null) ...[
                     const SizedBox(height: 4),
                     Text(report.detail, style: body),
@@ -657,7 +665,8 @@ class _RoutingWarningsBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.iron;
     final warning = context.appColors.warning;
-    final body = Theme.of(context).textTheme.bodyMedium?.copyWith(color: t.text);
+    final body = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: t.text);
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: IronCard(
@@ -671,8 +680,10 @@ class _RoutingWarningsBanner extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Some routing targets are unavailable',
-                      style: body?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(
+                    'Some routing targets are unavailable',
+                    style: body?.copyWith(fontWeight: FontWeight.w600),
+                  ),
                   for (final w in warnings) ...[
                     const SizedBox(height: 4),
                     Text(w, style: body),

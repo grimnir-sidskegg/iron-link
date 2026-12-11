@@ -23,16 +23,14 @@ class IronScope extends InheritedNotifier<ThemeController> {
 
   /// The controller, subscribing the caller to its changes. Use in `build`.
   static ThemeController of(BuildContext context) {
-    final scope =
-        context.dependOnInheritedWidgetOfExactType<IronScope>();
+    final scope = context.dependOnInheritedWidgetOfExactType<IronScope>();
     assert(scope != null, 'IronScope.of() called with no IronScope ancestor');
     return scope!.controller;
   }
 
   /// The controller WITHOUT subscribing — for one-shot reads in callbacks.
   static ThemeController read(BuildContext context) {
-    final scope =
-        context.getInheritedWidgetOfExactType<IronScope>();
+    final scope = context.getInheritedWidgetOfExactType<IronScope>();
     assert(scope != null, 'IronScope.read() called with no IronScope ancestor');
     return scope!.controller;
   }

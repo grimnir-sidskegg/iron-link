@@ -44,10 +44,12 @@ class LinuxTray extends TrayController {
   Future<void> platformStart(List<TrayMenuItem> menu, TrayState state) async {
     _icons = await TrayIconRenderer.load();
     _pixmaps[TrayState.off] = _pixmapOf(await _icons!.render(_dotOff));
-    _pixmaps[TrayState.connecting] =
-        _pixmapOf(await _icons!.render(_dotConnecting));
-    _pixmaps[TrayState.connected] =
-        _pixmapOf(await _icons!.render(_dotConnected));
+    _pixmaps[TrayState.connecting] = _pixmapOf(
+      await _icons!.render(_dotConnecting),
+    );
+    _pixmaps[TrayState.connected] = _pixmapOf(
+      await _icons!.render(_dotConnected),
+    );
 
     final bus = DBusClient.session();
     _bus = bus;
@@ -76,7 +78,8 @@ class LinuxTray extends TrayController {
   }
 
   @override
-  Future<void> platformSetMenu(List<TrayMenuItem> menu) => _menu?.setItems(menu) ?? Future.value();
+  Future<void> platformSetMenu(List<TrayMenuItem> menu) =>
+      _menu?.setItems(menu) ?? Future.value();
 
   @override
   Future<void> platformSetIcon(TrayState state) async {
@@ -109,11 +112,14 @@ class LinuxTray extends TrayController {
     if (bus == null) return;
     try {
       if (!await bus.nameHasOwner(_watcherName)) return; // no SNI host present
-      final watcher = DBusRemoteObject(bus,
-          name: _watcherName, path: DBusObjectPath(_watcherPath));
-      await watcher.callMethod(_watcherName, 'RegisterStatusNotifierItem',
-          [DBusString(_busName)],
-          replySignature: DBusSignature(''));
+      final watcher = DBusRemoteObject(
+        bus,
+        name: _watcherName,
+        path: DBusObjectPath(_watcherPath),
+      );
+      await watcher.callMethod(_watcherName, 'RegisterStatusNotifierItem', [
+        DBusString(_busName),
+      ], replySignature: DBusSignature(''));
       await enableCloseToTray(); // a host is showing us — safe to trap close
     } catch (e) {
       debugPrint('tray: watcher registration failed: $e');
@@ -121,14 +127,17 @@ class LinuxTray extends TrayController {
   }
 
   DBusArray _pixmapOf(List<TrayBitmap> bmps) => DBusArray(
-      DBusSignature('(iiay)'),
-      bmps
-          .map((b) => DBusStruct([
-                DBusInt32(b.size),
-                DBusInt32(b.size),
-                DBusArray.byte(_rgbaToArgb(b.rgba)),
-              ]))
-          .toList());
+    DBusSignature('(iiay)'),
+    bmps
+        .map(
+          (b) => DBusStruct([
+            DBusInt32(b.size),
+            DBusInt32(b.size),
+            DBusArray.byte(_rgbaToArgb(b.rgba)),
+          ]),
+        )
+        .toList(),
+  );
 
   // Straight RGBA → ARGB32 big-endian (bytes A,R,G,B per pixel), as SNI wants.
   static Uint8List _rgbaToArgb(Uint8List rgba) {

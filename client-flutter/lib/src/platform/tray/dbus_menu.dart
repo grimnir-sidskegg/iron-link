@@ -14,8 +14,8 @@ import 'tray_menu_item.dart';
 
 class TrayMenu extends DBusObject {
   TrayMenu(List<TrayMenuItem> items, {DBusObjectPath? path})
-      : _root = TrayMenuItem(id: 0, children: items),
-        super(path ?? DBusObjectPath('/MenuBar'));
+    : _root = TrayMenuItem(id: 0, children: items),
+      super(path ?? DBusObjectPath('/MenuBar'));
 
   static const _interface = 'com.canonical.dbusmenu';
   TrayMenuItem _root;
@@ -88,7 +88,9 @@ class TrayMenu extends DBusObject {
     final children = <DBusValue>[];
     if (item.isSubmenu && depth != 0) {
       for (final c in item.children) {
-        children.add(DBusVariant(_layout(c, names, depth < 0 ? -1 : depth - 1)));
+        children.add(
+          DBusVariant(_layout(c, names, depth < 0 ? -1 : depth - 1)),
+        );
       }
     }
     return DBusStruct([
@@ -145,8 +147,10 @@ class TrayMenu extends DBusObject {
         final names = args[2].asStringArray().toList();
         final root = _item(parentId);
         if (root == null) return DBusMethodErrorResponse.invalidArgs();
-        return DBusMethodSuccessResponse(
-            [DBusUint32(_revision), _layout(root, names, depth)]);
+        return DBusMethodSuccessResponse([
+          DBusUint32(_revision),
+          _layout(root, names, depth),
+        ]);
 
       case 'GetGroupProperties':
         final ids = args[0].asInt32Array().toList();
@@ -157,15 +161,18 @@ class TrayMenu extends DBusObject {
             out.add(DBusStruct([DBusInt32(it.id), _propsDict(it, names)]));
           }
         }
-        return DBusMethodSuccessResponse(
-            [DBusArray(DBusSignature('(ia{sv})'), out)]);
+        return DBusMethodSuccessResponse([
+          DBusArray(DBusSignature('(ia{sv})'), out),
+        ]);
 
       case 'GetProperty':
         final it = _item(args[0].asInt32());
         final name = args[1].asString();
         if (it == null) return DBusMethodErrorResponse.invalidArgs();
         final v = _properties(it, [name])[name];
-        return DBusMethodSuccessResponse([DBusVariant(v ?? const DBusString(''))]);
+        return DBusMethodSuccessResponse([
+          DBusVariant(v ?? const DBusString('')),
+        ]);
 
       case 'Event':
         _fire(args[0].asInt32(), args[1].asString());
@@ -182,8 +189,10 @@ class TrayMenu extends DBusObject {
         return DBusMethodSuccessResponse([const DBusBoolean(false)]);
 
       case 'AboutToShowGroup':
-        return DBusMethodSuccessResponse(
-            [DBusArray.int32([]), DBusArray.int32([])]);
+        return DBusMethodSuccessResponse([
+          DBusArray.int32([]),
+          DBusArray.int32([]),
+        ]);
 
       default:
         return DBusMethodErrorResponse.unknownMethod();
@@ -198,65 +207,108 @@ class TrayMenu extends DBusObject {
 
   @override
   List<DBusIntrospectInterface> introspect() {
-    DBusIntrospectArgument a(String sig, DBusArgumentDirection dir, String name) =>
-        DBusIntrospectArgument(DBusSignature(sig), dir, name: name);
+    DBusIntrospectArgument a(
+      String sig,
+      DBusArgumentDirection dir,
+      String name,
+    ) => DBusIntrospectArgument(DBusSignature(sig), dir, name: name);
     const in_ = DBusArgumentDirection.in_;
     const out = DBusArgumentDirection.out;
-    DBusIntrospectProperty prop(String name, String sig) => DBusIntrospectProperty(
-        name, DBusSignature(sig), access: DBusPropertyAccess.read);
+    DBusIntrospectProperty prop(String name, String sig) =>
+        DBusIntrospectProperty(
+          name,
+          DBusSignature(sig),
+          access: DBusPropertyAccess.read,
+        );
     return [
-      DBusIntrospectInterface(_interface, methods: [
-        DBusIntrospectMethod('GetLayout', args: [
-          a('i', in_, 'parentId'),
-          a('i', in_, 'recursionDepth'),
-          a('as', in_, 'propertyNames'),
-          a('u', out, 'revision'),
-          a('(ia{sv}av)', out, 'layout'),
-        ]),
-        DBusIntrospectMethod('GetGroupProperties', args: [
-          a('ai', in_, 'ids'),
-          a('as', in_, 'propertyNames'),
-          a('a(ia{sv})', out, 'properties'),
-        ]),
-        DBusIntrospectMethod('GetProperty',
-            args: [a('i', in_, 'id'), a('s', in_, 'name'), a('v', out, 'value')]),
-        DBusIntrospectMethod('Event', args: [
-          a('i', in_, 'id'),
-          a('s', in_, 'eventId'),
-          a('v', in_, 'data'),
-          a('u', in_, 'timestamp'),
-        ]),
-        DBusIntrospectMethod('EventGroup',
-            args: [a('a(isvu)', in_, 'events'), a('ai', out, 'idErrors')]),
-        DBusIntrospectMethod('AboutToShow',
-            args: [a('i', in_, 'id'), a('b', out, 'needUpdate')]),
-        DBusIntrospectMethod('AboutToShowGroup', args: [
-          a('ai', in_, 'ids'),
-          a('ai', out, 'updatesNeeded'),
-          a('ai', out, 'idErrors'),
-        ]),
-      ], signals: [
-        DBusIntrospectSignal('ItemsPropertiesUpdated', args: [
-          a('a(ia{sv})', out, 'updatedProps'),
-          a('a(ias)', out, 'removedProps'),
-        ]),
-        DBusIntrospectSignal('LayoutUpdated',
-            args: [a('u', out, 'revision'), a('i', out, 'parent')]),
-        DBusIntrospectSignal('ItemActivationRequested',
-            args: [a('i', out, 'id'), a('u', out, 'timestamp')]),
-      ], properties: [
-        prop('Version', 'u'),
-        prop('TextDirection', 's'),
-        prop('Status', 's'),
-        prop('IconThemePath', 'as'),
-      ]),
+      DBusIntrospectInterface(
+        _interface,
+        methods: [
+          DBusIntrospectMethod(
+            'GetLayout',
+            args: [
+              a('i', in_, 'parentId'),
+              a('i', in_, 'recursionDepth'),
+              a('as', in_, 'propertyNames'),
+              a('u', out, 'revision'),
+              a('(ia{sv}av)', out, 'layout'),
+            ],
+          ),
+          DBusIntrospectMethod(
+            'GetGroupProperties',
+            args: [
+              a('ai', in_, 'ids'),
+              a('as', in_, 'propertyNames'),
+              a('a(ia{sv})', out, 'properties'),
+            ],
+          ),
+          DBusIntrospectMethod(
+            'GetProperty',
+            args: [
+              a('i', in_, 'id'),
+              a('s', in_, 'name'),
+              a('v', out, 'value'),
+            ],
+          ),
+          DBusIntrospectMethod(
+            'Event',
+            args: [
+              a('i', in_, 'id'),
+              a('s', in_, 'eventId'),
+              a('v', in_, 'data'),
+              a('u', in_, 'timestamp'),
+            ],
+          ),
+          DBusIntrospectMethod(
+            'EventGroup',
+            args: [a('a(isvu)', in_, 'events'), a('ai', out, 'idErrors')],
+          ),
+          DBusIntrospectMethod(
+            'AboutToShow',
+            args: [a('i', in_, 'id'), a('b', out, 'needUpdate')],
+          ),
+          DBusIntrospectMethod(
+            'AboutToShowGroup',
+            args: [
+              a('ai', in_, 'ids'),
+              a('ai', out, 'updatesNeeded'),
+              a('ai', out, 'idErrors'),
+            ],
+          ),
+        ],
+        signals: [
+          DBusIntrospectSignal(
+            'ItemsPropertiesUpdated',
+            args: [
+              a('a(ia{sv})', out, 'updatedProps'),
+              a('a(ias)', out, 'removedProps'),
+            ],
+          ),
+          DBusIntrospectSignal(
+            'LayoutUpdated',
+            args: [a('u', out, 'revision'), a('i', out, 'parent')],
+          ),
+          DBusIntrospectSignal(
+            'ItemActivationRequested',
+            args: [a('i', out, 'id'), a('u', out, 'timestamp')],
+          ),
+        ],
+        properties: [
+          prop('Version', 'u'),
+          prop('TextDirection', 's'),
+          prop('Status', 's'),
+          prop('IconThemePath', 'as'),
+        ],
+      ),
     ];
   }
 
   /// Tell the host the menu changed so it re-reads the layout.
   Future<void> notifyChanged() async {
     _revision++;
-    await emitSignal(
-        _interface, 'LayoutUpdated', [DBusUint32(_revision), const DBusInt32(0)]);
+    await emitSignal(_interface, 'LayoutUpdated', [
+      DBusUint32(_revision),
+      const DBusInt32(0),
+    ]);
   }
 }

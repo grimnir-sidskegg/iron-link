@@ -22,7 +22,7 @@ enum TrayState { off, connecting, connected }
 
 abstract class TrayController with WindowListener {
   TrayController({required this.client, required this.session, HostOs? host})
-      : host = host ?? HostOs.current;
+    : host = host ?? HostOs.current;
 
   final DaemonClient client;
   final DaemonSession session;
@@ -105,29 +105,32 @@ abstract class TrayController with WindowListener {
 
   @protected
   List<TrayMenuItem> buildMenu() => [
-        TrayMenuItem(
-            id: 1,
-            label: 'Connect',
-            enabled: () => !_busy && !session.isRunning,
-            onClick: _connect),
-        TrayMenuItem(
-            id: 2,
-            label: 'Disconnect',
-            enabled: () => !_busy && session.isRunning,
-            onClick: _disconnect),
-        TrayMenuItem(id: 3, isSeparator: true),
-        TrayMenuItem(id: 6, label: 'Select Node', children: _buildNodeItems()),
-        TrayMenuItem(id: 7, isSeparator: true),
-        // Present only while a fresh manifest offers a newer version.
-        if (_updateLabel() case final label?)
-          TrayMenuItem(
-              id: 8,
-              label: label,
-              enabled: _updateEnabled,
-              onClick: () => unawaited(_update())),
-        TrayMenuItem(id: 4, label: 'Show iron-link', onClick: showWindow),
-        TrayMenuItem(id: 5, label: 'Quit', onClick: _quit),
-      ];
+    TrayMenuItem(
+      id: 1,
+      label: 'Connect',
+      enabled: () => !_busy && !session.isRunning,
+      onClick: _connect,
+    ),
+    TrayMenuItem(
+      id: 2,
+      label: 'Disconnect',
+      enabled: () => !_busy && session.isRunning,
+      onClick: _disconnect,
+    ),
+    TrayMenuItem(id: 3, isSeparator: true),
+    TrayMenuItem(id: 6, label: 'Select Node', children: _buildNodeItems()),
+    TrayMenuItem(id: 7, isSeparator: true),
+    // Present only while a fresh manifest offers a newer version.
+    if (_updateLabel() case final label?)
+      TrayMenuItem(
+        id: 8,
+        label: label,
+        enabled: _updateEnabled,
+        onClick: () => unawaited(_update()),
+      ),
+    TrayMenuItem(id: 4, label: 'Show iron-link', onClick: showWindow),
+    TrayMenuItem(id: 5, label: 'Quit', onClick: _quit),
+  ];
 
   String? _updateLabel() {
     final st = session.offeredUpdate;

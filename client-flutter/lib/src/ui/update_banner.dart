@@ -25,15 +25,19 @@ import 'widgets/iron_widgets.dart';
 /// messenger is captured BEFORE the await: the header swaps the banner out for
 /// [UpdatingBanner] the moment the installer is launched, so by the time a
 /// launch failure lands the calling element may already be unmounted.
-Future<void> runUpdateAction(BuildContext context, DaemonSession session,
-    Future<void> Function() action) async {
+Future<void> runUpdateAction(
+  BuildContext context,
+  DaemonSession session,
+  Future<void> Function() action,
+) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final errorColor = Theme.of(context).colorScheme.error;
   await action();
   final err = session.lastUpdateCheckError;
   if (err != null) {
     messenger?.showSnackBar(
-        SnackBar(content: Text(err), backgroundColor: errorColor));
+      SnackBar(content: Text(err), backgroundColor: errorColor),
+    );
   }
 }
 
@@ -42,7 +46,10 @@ Future<void> runUpdateAction(BuildContext context, DaemonSession session,
 /// by the banner/Updates page button and the tray entry
 /// ([UpdateInstallRequests]).
 Future<void> installUpdate(
-    BuildContext context, DaemonSession session, UpdateStatus status) async {
+  BuildContext context,
+  DaemonSession session,
+  UpdateStatus status,
+) async {
   final ok = await confirmInstallUpdate(context, status.latestVersion);
   if (!ok || !context.mounted) return;
   await runUpdateAction(context, session, session.applyUpdate);
@@ -146,9 +153,7 @@ class UpdateBanner extends StatelessWidget {
                 children: [
                   Text(
                     headline,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
+                    style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: t.text),
                   ),
                   const SizedBox(height: 10),
@@ -195,9 +200,7 @@ class UpdatingBanner extends StatelessWidget {
             Expanded(
               child: Text(
                 'Updating… the app restarts when the installer finishes.',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
+                style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(color: t.text),
               ),
             ),
@@ -259,9 +262,7 @@ class UpdateActions extends StatelessWidget {
               padding: EdgeInsets.only(bottom: notes == null ? 0 : 8),
               child: Text(
                 'Update from the release tarball',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
+                style: Theme.of(context).textTheme.bodySmall
                     ?.copyWith(color: t.dim),
               ),
             ),
@@ -303,8 +304,9 @@ class UpdateActions extends StatelessWidget {
               label: 'Install',
               icon: Icons.install_desktop,
               accent: true,
-              onPressed:
-                  busy ? null : () => installUpdate(context, session, status),
+              onPressed: busy
+                  ? null
+                  : () => installUpdate(context, session, status),
             ),
             ?notes,
           ],
@@ -322,14 +324,17 @@ class UpdateActions extends StatelessWidget {
               onPressed: busy
                   ? null
                   : () => runUpdateAction(
-                      context, session, session.startUpdateDownload),
+                      context,
+                      session,
+                      session.startUpdateDownload,
+                    ),
             ),
             if (status.downloadState == 'failed')
-              Text('Last download failed',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: t.danger)),
+              Text(
+                'Last download failed',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: t.danger),
+              ),
             ?notes,
           ],
         );

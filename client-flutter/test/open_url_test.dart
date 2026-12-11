@@ -21,10 +21,15 @@ class _Spawner {
   final calls = <String>[];
   bool fail = false;
 
-  Future<Process> call(String exe, List<String> args,
-      {ProcessStartMode mode = ProcessStartMode.normal}) async {
+  Future<Process> call(
+    String exe,
+    List<String> args, {
+    ProcessStartMode mode = ProcessStartMode.normal,
+  }) async {
     if (fail) throw ProcessException(exe, args, 'no such opener', 2);
-    final detached = mode == ProcessStartMode.detached ? 'detached' : 'attached';
+    final detached = mode == ProcessStartMode.detached
+        ? 'detached'
+        : 'attached';
     calls.add('$exe|${args.join(' ')}|$detached');
     return _NoProcess();
   }
@@ -35,7 +40,10 @@ void main() {
 
   test('isOpenableUrl accepts only https with a host', () {
     expect(isOpenableUrl(url), isTrue);
-    expect(isOpenableUrl('HTTPS://example.com/'), isTrue); // scheme is case-insensitive
+    expect(
+      isOpenableUrl('HTTPS://example.com/'),
+      isTrue,
+    ); // scheme is case-insensitive
     expect(isOpenableUrl('http://example.com/'), isFalse);
     expect(isOpenableUrl('file:///etc/passwd'), isFalse);
     expect(isOpenableUrl('javascript:alert(1)'), isFalse);
@@ -65,8 +73,11 @@ void main() {
       'https://',
       '',
     ]) {
-      expect(await openUrl(bad, host: HostOs.linux, spawn: s.call), isFalse,
-          reason: bad);
+      expect(
+        await openUrl(bad, host: HostOs.linux, spawn: s.call),
+        isFalse,
+        reason: bad,
+      );
     }
     expect(s.calls, isEmpty);
   });

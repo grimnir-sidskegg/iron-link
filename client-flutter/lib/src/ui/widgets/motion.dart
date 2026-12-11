@@ -37,8 +37,10 @@ class PulseRing extends StatefulWidget {
 
 class _PulseRingState extends State<PulseRing>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: widget.duration);
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
 
   @override
   void initState() {
@@ -124,8 +126,10 @@ class BreathingScale extends StatefulWidget {
 
 class _BreathingScaleState extends State<BreathingScale>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: widget.duration);
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
 
   @override
   void initState() {
@@ -157,7 +161,10 @@ class _BreathingScaleState extends State<BreathingScale>
       animation: _c,
       builder: (context, child) {
         final t = Curves.easeInOut.transform(_c.value);
-        return Transform.scale(scale: 1 + (widget.amount - 1) * t, child: child);
+        return Transform.scale(
+          scale: 1 + (widget.amount - 1) * t,
+          child: child,
+        );
       },
       child: widget.child,
     );
@@ -193,7 +200,9 @@ class PipelineThread extends StatefulWidget {
 class _PipelineThreadState extends State<PipelineThread>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 2400));
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  );
 
   @override
   void initState() {

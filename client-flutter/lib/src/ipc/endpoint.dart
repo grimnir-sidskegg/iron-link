@@ -23,8 +23,8 @@ import 'dart:io';
 /// (injectable for tests; defaults to the process environment).
 class Endpoint {
   Endpoint({Map<String, String>? environment, bool Function(String)? exists})
-      : _env = environment ?? Platform.environment,
-        _exists = exists ?? _defaultExists;
+    : _env = environment ?? Platform.environment,
+      _exists = exists ?? _defaultExists;
 
   /// The system-service control socket (systemd unit `IRON_LINK_SOCKET`),
   /// pinned to a fixed system path so an unprivileged client and the root
@@ -73,8 +73,9 @@ class Endpoint {
     if (override != null) return override;
     if (Platform.isLinux) {
       final runtime = _envPath('XDG_RUNTIME_DIR');
-      final perUser =
-          runtime != null ? '$runtime/iron-link.sock' : '${configRoot()}/iron-link.sock';
+      final perUser = runtime != null
+          ? '$runtime/iron-link.sock'
+          : '${configRoot()}/iron-link.sock';
       // A manually `sudo`-started daemon binds in the invoking user's runtime
       // dir (perUser); the systemd service pins [systemSocket]. Only one daemon
       // runs at a time, so prefer whichever is actually present, and fall back

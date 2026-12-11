@@ -10,8 +10,19 @@ void main() {
   group('isPngBytes', () {
     test('detects the PNG signature', () {
       expect(
-        isPngBytes(Uint8List.fromList(
-            [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00])),
+        isPngBytes(
+          Uint8List.fromList([
+            0x89,
+            0x50,
+            0x4E,
+            0x47,
+            0x0D,
+            0x0A,
+            0x1A,
+            0x0A,
+            0x00,
+          ]),
+        ),
         isTrue,
       );
     });
@@ -45,8 +56,10 @@ void main() {
 
     test('picks the largest entry (0 width means 256)', () {
       // 32px(id 1), 256px(id 2), 48px(id 3) → the 256px wins.
-      expect(pickBestGroupIcon(groupDir([(32, 8, 1), (0, 32, 2), (48, 8, 3)])),
-          equals(2));
+      expect(
+        pickBestGroupIcon(groupDir([(32, 8, 1), (0, 32, 2), (48, 8, 3)])),
+        equals(2),
+      );
     });
 
     test('breaks ties on colour depth', () {
@@ -88,19 +101,21 @@ void main() {
       expect(rgba.sublist(4, 8), equals([30, 20, 10, 255])); // y=1
     });
 
-    test('reconstructs alpha from the AND mask when colour alpha is all zero',
-        () {
-      // 1x1, colour alpha 0; append a 1-bpp AND mask row (padded to 4 bytes)
-      // with the top bit SET → that pixel is transparent.
-      final maskRow = Uint8List(4)..[0] = 0x80;
-      final bytes = Uint8List.fromList([
-        ...dib(1, 1, [50, 60, 70, 0]),
-        ...maskRow,
-      ]);
-      final out = dibIconToRgba(bytes);
-      expect(out, isNotNull);
-      expect(out!.$1[3], equals(0)); // mask bit set → alpha 0
-    });
+    test(
+      'reconstructs alpha from the AND mask when colour alpha is all zero',
+      () {
+        // 1x1, colour alpha 0; append a 1-bpp AND mask row (padded to 4 bytes)
+        // with the top bit SET → that pixel is transparent.
+        final maskRow = Uint8List(4)..[0] = 0x80;
+        final bytes = Uint8List.fromList([
+          ...dib(1, 1, [50, 60, 70, 0]),
+          ...maskRow,
+        ]);
+        final out = dibIconToRgba(bytes);
+        expect(out, isNotNull);
+        expect(out!.$1[3], equals(0)); // mask bit set → alpha 0
+      },
+    );
 
     test('rejects unsupported (non-32bpp / compressed) DIBs', () {
       final paletted = ByteData(40)

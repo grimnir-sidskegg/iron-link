@@ -18,33 +18,33 @@ enum DestinationWindow { fiveMinutes, hour, session }
 enum DestinationSort { lastSeen, bytes }
 
 Duration? _windowSpan(DestinationWindow w) => switch (w) {
-      DestinationWindow.fiveMinutes => const Duration(minutes: 5),
-      DestinationWindow.hour => const Duration(hours: 1),
-      DestinationWindow.session => null,
-    };
+  DestinationWindow.fiveMinutes => const Duration(minutes: 5),
+  DestinationWindow.hour => const Duration(hours: 1),
+  DestinationWindow.session => null,
+};
 
 String _windowLabel(DestinationWindow w) => switch (w) {
-      DestinationWindow.fiveMinutes => '5 min',
-      DestinationWindow.hour => '1 hour',
-      DestinationWindow.session => 'Session',
-    };
+  DestinationWindow.fiveMinutes => '5 min',
+  DestinationWindow.hour => '1 hour',
+  DestinationWindow.session => 'Session',
+};
 
 String _emptyLabel(DestinationWindow w) => switch (w) {
-      DestinationWindow.fiveMinutes => 'No connections in the last 5 minutes.',
-      DestinationWindow.hour => 'No connections in the last hour.',
-      DestinationWindow.session => 'No connections yet this session.',
-    };
+  DestinationWindow.fiveMinutes => 'No connections in the last 5 minutes.',
+  DestinationWindow.hour => 'No connections in the last hour.',
+  DestinationWindow.session => 'No connections yet this session.',
+};
 
 /// The semantic colour for one route outcome (shared with the per-app route
 /// chips): proxy = the desired path, direct = neutral, blocked = error, dpi =
 /// the DPI-circumvented path.
 Color routeOutcomeColor(String outcome, AppColors c) => switch (outcome) {
-      'proxy' => c.routeProxy,
-      'direct' => c.routeDirect,
-      'blocked' => c.routeBlocked,
-      'dpi' => c.routeDpi,
-      _ => c.routeDirect,
-    };
+  'proxy' => c.routeProxy,
+  'direct' => c.routeDirect,
+  'blocked' => c.routeBlocked,
+  'dpi' => c.routeDpi,
+  _ => c.routeDirect,
+};
 
 /// One app's destinations — which domains / IPs it talked to this session —
 /// shown under its row on the Traffic screen. Polls `traffic_destinations`
@@ -109,11 +109,15 @@ class _AppDestinationsState extends State<AppDestinations> {
     _inFlight = true;
     final window = _window;
     final span = _windowSpan(window);
-    final since =
-        span == null ? null : _now().subtract(span).millisecondsSinceEpoch;
+    final since = span == null
+        ? null
+        : _now().subtract(span).millisecondsSinceEpoch;
     final List<DestinationTraffic> rows;
     try {
-      rows = await widget.client.trafficDestinations(app: widget.app, since: since);
+      rows = await widget.client.trafficDestinations(
+        app: widget.app,
+        since: since,
+      );
     } on ClientException {
       return; // daemon hiccup — keep the last frame, try again next tick
     } finally {
@@ -201,9 +205,7 @@ class _AppDestinationsState extends State<AppDestinations> {
             padding: const EdgeInsets.only(top: 10),
             child: Text(
               'Connections whose owning application could not be identified.',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
+              style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: t.faint),
             ),
           ),
@@ -237,13 +239,13 @@ class _AppDestinationsState extends State<AppDestinations> {
   }
 
   Widget _note(BuildContext context, String message) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Text(message,
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall
-                ?.copyWith(color: context.iron.dim)),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Text(
+      message,
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: context.iron.dim),
+    ),
+  );
 }
 
 /// One destination: an activity dot, the host (domain or IP) with its ports,
@@ -264,9 +266,10 @@ class _DestinationRow extends StatelessWidget {
     final details = <InlineSpan>[
       if (d.ports.isNotEmpty) TextSpan(text: 'port ${d.ports.join(', ')} · '),
       TextSpan(
-          text: d.connections == 1
-              ? '1 connection'
-              : '${d.connections} connections'),
+        text: d.connections == 1
+            ? '1 connection'
+            : '${d.connections} connections',
+      ),
       if (d.active > 0) TextSpan(text: ' (${d.active} open)'),
       if (d.failed > 0)
         TextSpan(
@@ -300,11 +303,16 @@ class _DestinationRow extends StatelessWidget {
                   message: d.isDomain && d.ip.isNotEmpty
                       ? '${d.host} (${d.ip})'
                       : d.host,
-                  child: Text(d.host,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.mono(13,
-                          weight: FontWeight.w600, color: t.text)),
+                  child: Text(
+                    d.host,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.mono(
+                      13,
+                      weight: FontWeight.w600,
+                      color: t.text,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text.rich(
@@ -321,11 +329,12 @@ class _DestinationRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               if (d.route.isNotEmpty)
-                IronTag(d.route,
-                    color: routeOutcomeColor(d.route, colors)),
+                IronTag(d.route, color: routeOutcomeColor(d.route, colors)),
               const SizedBox(height: 4),
-              Text('↑ ${formatBytes(d.up)} · ↓ ${formatBytes(d.down)}',
-                  style: small?.copyWith(color: t.dim)),
+              Text(
+                '↑ ${formatBytes(d.up)} · ↓ ${formatBytes(d.down)}',
+                style: small?.copyWith(color: t.dim),
+              ),
             ],
           ),
           if (onAddRule != null) ...[

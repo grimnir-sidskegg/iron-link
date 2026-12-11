@@ -23,9 +23,12 @@ Map<String, Object?> _fixture(String relative) =>
         as Map<String, Object?>;
 
 class _FakeClient extends DaemonClient {
-  _FakeClient(this.routing,
-      {this.running = false, this.doc, this.nodes = const []})
-      : super(endpoint: '/dev/null');
+  _FakeClient(
+    this.routing, {
+    this.running = false,
+    this.doc,
+    this.nodes = const [],
+  }) : super(endpoint: '/dev/null');
 
   final List<RoutingInfo> routing;
   final bool running;
@@ -40,21 +43,20 @@ class _FakeClient extends DaemonClient {
   Future<List<RoutingInfo>> listRouting() async => routing;
 
   @override
-  Future<RoutingSchema> routingSchema() async =>
-      (Response.fromJson(_fixture('responses/routing_schema.json'))
-              as RoutingSchemaResponse)
-          .routingSchema;
+  Future<RoutingSchema> routingSchema() async => (Response.fromJson(
+    _fixture('responses/routing_schema.json'),
+  ) as RoutingSchemaResponse).routingSchema;
 
   @override
   Future<List<NodeInfo>> listNodes({String? profile}) async => nodes;
 
   @override
   Future<Map<String, Object?>> getRouting(String routing) async => {
-        ...(doc ??
-            _fixture('responses/routing_config.json')['routing_config']
-                as Map<String, Object?>),
-        'id': routing,
-      };
+    ...(doc ??
+        _fixture('responses/routing_config.json')['routing_config']
+            as Map<String, Object?>),
+    'id': routing,
+  };
 
   @override
   Future<void> upsertRouting(Map<String, Object?> config) async {
@@ -62,15 +64,21 @@ class _FakeClient extends DaemonClient {
   }
 
   @override
-  Future<ActivatedResponse> activate(
-      {String? profile, String? node, String? routing, bool tun = false}) async {
+  Future<ActivatedResponse> activate({
+    String? profile,
+    String? node,
+    String? routing,
+    bool tun = false,
+  }) async {
     activated.add(tun);
     return const ActivatedResponse();
   }
 
   @override
   Future<Response> status() async => running
-      ? const RunningResponse(entries: [CoreEntry(role: 'proxy', state: 'running')])
+      ? const RunningResponse(
+          entries: [CoreEntry(role: 'proxy', state: 'running')],
+        )
       : const IdleResponse();
 }
 
@@ -85,11 +93,14 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-Future<_FakeClient> _pump(WidgetTester tester, List<RoutingInfo> routing,
-    {required bool running,
-    Map<String, Object?>? doc,
-    List<NodeInfo> nodes = const [],
-    String? liveNode}) async {
+Future<_FakeClient> _pump(
+  WidgetTester tester,
+  List<RoutingInfo> routing, {
+  required bool running,
+  Map<String, Object?>? doc,
+  List<NodeInfo> nodes = const [],
+  String? liveNode,
+}) async {
   final client = _FakeClient(routing, running: running, doc: doc, nodes: nodes);
   final session = DaemonSession(client); // no start() — passive
   if (running) {
@@ -99,7 +110,10 @@ Future<_FakeClient> _pump(WidgetTester tester, List<RoutingInfo> routing,
   }
   addTearDown(session.dispose);
   await tester.pumpWidget(
-      MaterialApp(home: RoutingPage(client: client, session: session)));
+    MaterialApp(
+      home: RoutingPage(client: client, session: session),
+    ),
+  );
   await _settle(tester);
   return client;
 }
@@ -113,8 +127,9 @@ Future<void> _saveAsJson(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('saving the active routing while running offers a restart',
-      (tester) async {
+  testWidgets('saving the active routing while running offers a restart', (
+    tester,
+  ) async {
     final client = await _pump(tester, [_active], running: true);
     await tester.tap(find.byTooltip('Edit'));
     await _settle(tester);
@@ -129,8 +144,9 @@ void main() {
     expect(find.text('Routing config saved and applied'), findsOneWidget);
   });
 
-  testWidgets('declining the restart saves only, applying on next connect',
-      (tester) async {
+  testWidgets('declining the restart saves only, applying on next connect', (
+    tester,
+  ) async {
     final client = await _pump(tester, [_active], running: true);
     await _saveAsJson(tester);
 
@@ -139,8 +155,10 @@ void main() {
     await _settle(tester);
     expect(client.upserted, hasLength(1));
     expect(client.activated, isEmpty);
-    expect(find.text('Routing config saved; it applies on the next connect'),
-        findsOneWidget);
+    expect(
+      find.text('Routing config saved; it applies on the next connect'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an idle session saves without a prompt', (tester) async {
@@ -153,8 +171,9 @@ void main() {
     expect(find.text('Routing config saved'), findsOneWidget);
   });
 
-  testWidgets('saving a non-active routing while running does not prompt',
-      (tester) async {
+  testWidgets('saving a non-active routing while running does not prompt', (
+    tester,
+  ) async {
     final client = await _pump(tester, [_other], running: true);
     await _saveAsJson(tester);
 
@@ -169,13 +188,28 @@ void main() {
       'name': 'mixed',
       'rule_sets': [],
       'rules': [
-        {'domain_suffix': ['.jp'], 'target': {'Node': 'n1'}},
+        {
+          'domain_suffix': ['.jp'],
+          'target': {'Node': 'n1'},
+        },
         {'ip_is_private': true, 'target': 'Direct'},
-        {'domain_keyword': ['ads'], 'target': 'Block'},
+        {
+          'domain_keyword': ['ads'],
+          'target': 'Block',
+        },
         {'type': 'logical', 'mode': 'or', 'rules': [], 'target': 'Direct'},
-        {'domain_suffix': ['.de'], 'target': {'Node': 'ghost'}},
-        {'domain_suffix': ['.fi'], 'target': {'Node': 'g1'}},
-        {'port': [22], 'target': {'Node': 'n1'}},
+        {
+          'domain_suffix': ['.de'],
+          'target': {'Node': 'ghost'},
+        },
+        {
+          'domain_suffix': ['.fi'],
+          'target': {'Node': 'g1'},
+        },
+        {
+          'port': [22],
+          'target': {'Node': 'n1'},
+        },
       ],
       'default_target': 'DefaultProxy',
     };
@@ -186,8 +220,7 @@ void main() {
     final diagram = find.byType(RoutingDiagram);
     Finder inDiagram(Finder f) => find.descendant(of: diagram, matching: f);
 
-    testWidgets('renders one lane per destination with names',
-        (tester) async {
+    testWidgets('renders one lane per destination with names', (tester) async {
       await _pump(tester, [_active], running: false, doc: doc, nodes: nodes);
       expect(find.text('Active routing: mixed'), findsOneWidget);
       for (final label in [
@@ -205,16 +238,24 @@ void main() {
       expect(inDiagram(find.text('auto')), findsOneWidget);
     });
 
-    testWidgets('running, the default lane names the live node',
-        (tester) async {
-      await _pump(tester, [_active],
-          running: true, doc: doc, nodes: nodes, liveNode: 'Osaka');
+    testWidgets('running, the default lane names the live node', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        [_active],
+        running: true,
+        doc: doc,
+        nodes: nodes,
+        liveNode: 'Osaka',
+      );
       expect(inDiagram(find.text('Osaka')), findsOneWidget);
       expect(inDiagram(find.text('DefaultProxy')), findsNothing);
     });
 
-    testWidgets('tapping You lists every rule plus the default',
-        (tester) async {
+    testWidgets('tapping You lists every rule plus the default', (
+      tester,
+    ) async {
       await _pump(tester, [_active], running: false, doc: doc, nodes: nodes);
       await tester.tap(inDiagram(find.text('You')));
       await _settle(tester);
@@ -222,7 +263,10 @@ void main() {
       for (var n = 1; n <= 7; n++) {
         expect(find.text('$n'), findsOneWidget);
       }
-      expect(find.byType(RouteTargetPill), findsNWidgets(7)); // 6 flat + default
+      expect(
+        find.byType(RouteTargetPill),
+        findsNWidgets(7),
+      ); // 6 flat + default
     });
 
     testWidgets('tapping a lane lists only its rules', (tester) async {
@@ -235,8 +279,7 @@ void main() {
       expect(find.text('2'), findsNothing);
     });
 
-    testWidgets('no active routing is one DefaultProxy lane',
-        (tester) async {
+    testWidgets('no active routing is one DefaultProxy lane', (tester) async {
       await _pump(tester, [_other], running: false);
       expect(inDiagram(find.text('DefaultProxy')), findsOneWidget);
       expect(inDiagram(find.byType(IronTag)), findsOneWidget);
@@ -250,10 +293,16 @@ void main() {
       tester.view.physicalSize = const Size(600, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
-      await _pump(tester, [_active], running: false, doc: doc, nodes: [
-        ...nodes,
-        const NodeInfo(id: 'ghost', name: 'A very long node name indeed'),
-      ]);
+      await _pump(
+        tester,
+        [_active],
+        running: false,
+        doc: doc,
+        nodes: [
+          ...nodes,
+          const NodeInfo(id: 'ghost', name: 'A very long node name indeed'),
+        ],
+      );
       expect(tester.takeException(), isNull);
     });
   });

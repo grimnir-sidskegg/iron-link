@@ -11,7 +11,8 @@ import 'package:iron_link_flutter/src/ipc/client.dart';
 import 'package:iron_link_flutter/src/ui/status_header.dart';
 import 'package:iron_link_flutter/src/wire/wire.dart';
 
-const _warning = 'routing "basic" rule 2: group "Auto US" (6666) has no '
+const _warning =
+    'routing "basic" rule 2: group "Auto US" (6666) has no '
     'dialable members; using the active node instead';
 
 class _Client extends DaemonClient {
@@ -24,24 +25,25 @@ class _Client extends DaemonClient {
 
   @override
   Future<Response> status() async => const RunningResponse(
-        entries: [CoreEntry(role: 'proxy', state: 'running')],
-        routingWarnings: [_warning],
-      );
+    entries: [CoreEntry(role: 'proxy', state: 'running')],
+    routingWarnings: [_warning],
+  );
 }
 
 void main() {
-  test('a state event carries the warnings; an idle one clears them',
-      () async {
+  test('a state event carries the warnings; an idle one clears them', () async {
     final client = _Client();
     final session = DaemonSession(client);
     addTearDown(session.dispose);
     session.start();
     await Future<void>.value();
 
-    client.events.add(const StateEvent(
-      entries: [CoreEntry(role: 'proxy', state: 'running')],
-      routingWarnings: [_warning],
-    ));
+    client.events.add(
+      const StateEvent(
+        entries: [CoreEntry(role: 'proxy', state: 'running')],
+        routingWarnings: [_warning],
+      ),
+    );
     await Future<void>.value();
     await Future<void>.value();
     expect(session.routingWarnings, [_warning]);
@@ -52,18 +54,21 @@ void main() {
     expect(session.routingWarnings, isEmpty);
   });
 
-  testWidgets('the header shows the routing warnings while running',
-      (tester) async {
+  testWidgets('the header shows the routing warnings while running', (
+    tester,
+  ) async {
     final client = _Client();
     final session = DaemonSession(client)..connected = true;
     await session.refreshStatus();
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: StatusHeader(client: client, session: session),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: StatusHeader(client: client, session: session),
+          ),
         ),
       ),
-    ));
+    );
     expect(find.text('Some routing targets are unavailable'), findsOneWidget);
     expect(find.text(_warning), findsOneWidget);
     // The running orb animates forever: unmount instead of settling.

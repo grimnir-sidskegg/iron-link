@@ -28,7 +28,7 @@ sealed class ClientException implements Exception {
 
 final class DaemonUnreachable extends ClientException {
   const DaemonUnreachable(this.endpoint, this.cause)
-      : super('cannot reach the daemon at $endpoint: $cause');
+    : super('cannot reach the daemon at $endpoint: $cause');
 
   final String endpoint;
 
@@ -74,14 +74,18 @@ class DaemonClient {
         // dart:io has no named-pipe client; pipe_windows.dart fills the
         // gap over FFI. A connect failure (PipeError) maps to
         // DaemonUnreachable exactly like a SocketException would.
-        return await WindowsPipeConnection.connect(endpoint,
-            timeout: _connectTimeout);
+        return await WindowsPipeConnection.connect(
+          endpoint,
+          timeout: _connectTimeout,
+        );
       }
-      return SocketConnection(await Socket.connect(
-        InternetAddress(endpoint, type: InternetAddressType.unix),
-        0,
-        timeout: _connectTimeout,
-      ));
+      return SocketConnection(
+        await Socket.connect(
+          InternetAddress(endpoint, type: InternetAddressType.unix),
+          0,
+          timeout: _connectTimeout,
+        ),
+      );
     } on Object catch (e) {
       throw DaemonUnreachable(endpoint, e);
     }
@@ -95,9 +99,12 @@ class DaemonClient {
     try {
       conn.add(encodeFrame(req.toJson()));
       await conn.flush();
-      final frame = await decodeFrames(conn.incoming)
-          .firstWhere((_) => true, orElse: () => throw const ProtocolError(
-              'connection closed before a reply arrived'));
+      final frame = await decodeFrames(conn.incoming).firstWhere(
+        (_) => true,
+        orElse: () => throw const ProtocolError(
+          'connection closed before a reply arrived',
+        ),
+      );
       return Response.fromJson(frame);
     } on CodecException catch (e) {
       throw ProtocolError(e.message);
@@ -130,8 +137,10 @@ class DaemonClient {
     final reply = await request(req);
     if (reply is T) return reply;
     if (reply is ErrorResponse) throw DaemonError(reply.message);
-    throw ProtocolError('unexpected reply ${reply.runtimeType} to '
-        '${req.toJson()['command']}');
+    throw ProtocolError(
+      'unexpected reply ${reply.runtimeType} to '
+      '${req.toJson()['command']}',
+    );
   }
 
   /// `status` — [RunningResponse] or [IdleResponse].
@@ -140,14 +149,20 @@ class DaemonClient {
     return switch (reply) {
       RunningResponse() || IdleResponse() => reply,
       ErrorResponse(:final message) => throw DaemonError(message),
-      _ => throw ProtocolError('unexpected reply ${reply.runtimeType} to status'),
+      _ => throw ProtocolError(
+        'unexpected reply ${reply.runtimeType} to status',
+      ),
     };
   }
 
-  Future<ActivatedResponse> activate(
-          {String? profile, String? node, String? routing, bool tun = false}) =>
-      _expect<ActivatedResponse>(ActivateRequest(
-          profile: profile, node: node, routing: routing, tun: tun));
+  Future<ActivatedResponse> activate({
+    String? profile,
+    String? node,
+    String? routing,
+    bool tun = false,
+  }) => _expect<ActivatedResponse>(
+    ActivateRequest(profile: profile, node: node, routing: routing, tun: tun),
+  );
 
   Future<void> stop() => _expect<StoppedResponse>(const StopRequest());
 
@@ -176,8 +191,10 @@ class DaemonClient {
   /// already honors — so one bad node never voids the sweep. A
   /// [DaemonUnreachable] is different in kind (the daemon is down, every
   /// probe is meaningless): it propagates and ends the stream.
-  Stream<LatencyResult> testLatencyEach(Iterable<String> nodes,
-      {int concurrency = latencyProbeFanout}) {
+  Stream<LatencyResult> testLatencyEach(
+    Iterable<String> nodes, {
+    int concurrency = latencyProbeFanout,
+  }) {
     final pending = List<String>.of(nodes);
     final controller = StreamController<LatencyResult>();
     var next = 0;
@@ -187,26 +204,41 @@ class DaemonClient {
       while (active < concurrency && next < pending.length) {
         final ref = pending[next++];
         active++;
-        testLatency([ref]).then<void>((results) {
-          if (controller.isClosed) return;
-          controller.add(LatencyResult(
-              node: ref,
-              latencyMs: results.isNotEmpty ? results.first.latencyMs : null));
-        }, onError: (Object e, StackTrace st) {
-          if (controller.isClosed) return;
-          if (e is DaemonUnreachable) {
-            controller.addError(e, st); // daemon down — the whole sweep is void
-          } else {
-            controller.add(LatencyResult(node: ref)); // this node only: "—"
-          }
-        }).whenComplete(() {
-          active--;
-          if (next < pending.length) {
-            drain();
-          } else if (active == 0 && !controller.isClosed) {
-            controller.close();
-          }
-        });
+        testLatency([ref])
+            .then<void>(
+              (results) {
+                if (controller.isClosed) return;
+                controller.add(
+                  LatencyResult(
+                    node: ref,
+                    latencyMs: results.isNotEmpty
+                        ? results.first.latencyMs
+                        : null,
+                  ),
+                );
+              },
+              onError: (Object e, StackTrace st) {
+                if (controller.isClosed) return;
+                if (e is DaemonUnreachable) {
+                  controller.addError(
+                    e,
+                    st,
+                  ); // daemon down — the whole sweep is void
+                } else {
+                  controller.add(
+                    LatencyResult(node: ref),
+                  ); // this node only: "—"
+                }
+              },
+            )
+            .whenComplete(() {
+              active--;
+              if (next < pending.length) {
+                drain();
+              } else if (active == 0 && !controller.isClosed) {
+                controller.close();
+              }
+            });
       }
     }
 
@@ -233,11 +265,12 @@ class DaemonClient {
   /// `traffic_destinations` — the session's per-app destination history
   /// (empty when no session runs). [app] narrows it to one app (`''` = the
   /// unattributed bucket); [since] (unix ms) drops older destinations.
-  Future<List<DestinationTraffic>> trafficDestinations(
-          {String? app, int? since}) async =>
-      (await _expect<DestinationsResponse>(
-              TrafficDestinationsRequest(app: app, since: since)))
-          .destinations;
+  Future<List<DestinationTraffic>> trafficDestinations({
+    String? app,
+    int? since,
+  }) async => (await _expect<DestinationsResponse>(
+    TrafficDestinationsRequest(app: app, since: since),
+  )).destinations;
 
   /// `doctor` — the ordered connection-doctor checks (one row each).
   Future<List<DoctorCheck>> doctor() async =>
@@ -249,12 +282,14 @@ class DaemonClient {
 
   /// `network_report` — provider reachability + DNS integrity + transports.
   Future<List<DoctorCheck>> networkReport() async =>
-      (await _expect<DoctorReportResponse>(const NetworkReportRequest())).checks;
+      (await _expect<DoctorReportResponse>(const NetworkReportRequest()))
+          .checks;
 
   /// `forwarding_check` — the Linux-only docker/LAN forwarding ↔ firewall row
   /// (empty list off Linux).
   Future<List<DoctorCheck>> forwardingCheck() async =>
-      (await _expect<DoctorReportResponse>(const ForwardingCheckRequest())).checks;
+      (await _expect<DoctorReportResponse>(const ForwardingCheckRequest()))
+          .checks;
 
   Future<ProfilesResponse> listProfiles() =>
       _expect<ProfilesResponse>(const ListProfilesRequest());
@@ -271,9 +306,11 @@ class DaemonClient {
   Future<List<NodeInfo>> listNodes({String? profile}) async =>
       (await _expect<NodesResponse>(ListNodesRequest(profile: profile))).nodes;
 
-  Future<void> selectNode(String id) => _expect<OkResponse>(SelectNodeRequest(id));
+  Future<void> selectNode(String id) =>
+      _expect<OkResponse>(SelectNodeRequest(id));
 
-  Future<void> removeNode(String id) => _expect<OkResponse>(RemoveNodeRequest(id));
+  Future<void> removeNode(String id) =>
+      _expect<OkResponse>(RemoveNodeRequest(id));
 
   /// Returns the new node's id.
   Future<String> addNode(String url) async =>
@@ -286,11 +323,19 @@ class DaemonClient {
       (await _expect<SubscriptionsResponse>(const ListSubscriptionsRequest()))
           .subscriptions;
 
-  Future<List<RefreshInfo>> addSubscription(String url,
-          {String? name, bool? allowInvalidCerts, String? format}) async =>
-      (await _expect<RefreshedResponse>(AddSubscriptionRequest(url,
-              name: name, allowInvalidCerts: allowInvalidCerts, format: format)))
-          .refreshed;
+  Future<List<RefreshInfo>> addSubscription(
+    String url, {
+    String? name,
+    bool? allowInvalidCerts,
+    String? format,
+  }) async => (await _expect<RefreshedResponse>(
+    AddSubscriptionRequest(
+      url,
+      name: name,
+      allowInvalidCerts: allowInvalidCerts,
+      format: format,
+    ),
+  )).refreshed;
 
   Future<List<RefreshInfo>> refreshSubscriptions({String? sub}) async =>
       (await _expect<RefreshedResponse>(RefreshSubscriptionsRequest(sub: sub)))
@@ -300,20 +345,25 @@ class DaemonClient {
       _expect<OkResponse>(RemoveSubscriptionRequest(sub));
 
   /// Edits a stored subscription's metadata; null fields are left unchanged.
-  Future<void> updateSubscription(String sub,
-          {String? name,
-          String? url,
-          bool? enabled,
-          bool? allowInvalidCerts,
-          int? updateIntervalSec,
-          String? format}) =>
-      _expect<OkResponse>(UpdateSubscriptionRequest(sub,
-          name: name,
-          url: url,
-          enabled: enabled,
-          allowInvalidCerts: allowInvalidCerts,
-          updateIntervalSec: updateIntervalSec,
-          format: format));
+  Future<void> updateSubscription(
+    String sub, {
+    String? name,
+    String? url,
+    bool? enabled,
+    bool? allowInvalidCerts,
+    int? updateIntervalSec,
+    String? format,
+  }) => _expect<OkResponse>(
+    UpdateSubscriptionRequest(
+      sub,
+      name: name,
+      url: url,
+      enabled: enabled,
+      allowInvalidCerts: allowInvalidCerts,
+      updateIntervalSec: updateIntervalSec,
+      format: format,
+    ),
+  );
 
   Future<List<RoutingInfo>> listRouting() async =>
       (await _expect<RoutingResponse>(const ListRoutingRequest())).routing;

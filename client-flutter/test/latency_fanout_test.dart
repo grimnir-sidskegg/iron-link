@@ -52,20 +52,24 @@ class _DownClient extends DaemonClient {
 }
 
 void main() {
-  test('a slow node does not delay a fast node — the fast result emits first',
-      () async {
-    // Input order lists the SLOW node first; the old all-at-once batch would
-    // have surfaced them together (gated on the slow one). The fan-out must
-    // emit the fast node's result before the slow node's.
-    final client = _DelayClient({'slow': 120, 'fast': 5});
-    final order = <String>[];
-    await for (final r
-        in client.testLatencyEach(['slow', 'fast'], concurrency: 2)) {
-      order.add(r.node);
-    }
-    expect(order.first, 'fast');
-    expect(order.toSet(), {'slow', 'fast'});
-  });
+  test(
+    'a slow node does not delay a fast node — the fast result emits first',
+    () async {
+      // Input order lists the SLOW node first; the old all-at-once batch would
+      // have surfaced them together (gated on the slow one). The fan-out must
+      // emit the fast node's result before the slow node's.
+      final client = _DelayClient({'slow': 120, 'fast': 5});
+      final order = <String>[];
+      await for (final r in client.testLatencyEach([
+        'slow',
+        'fast',
+      ], concurrency: 2)) {
+        order.add(r.node);
+      }
+      expect(order.first, 'fast');
+      expect(order.toSet(), {'slow', 'fast'});
+    },
+  );
 
   test('the fan-out never exceeds `concurrency` probes in flight', () async {
     final names = ['a', 'b', 'c', 'd', 'e'];

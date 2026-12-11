@@ -70,13 +70,13 @@ class _LogClient extends DaemonClient {
   }
 }
 
-LogLine _line(int seq, String level, String source, String message) =>
-    LogLine(
-        seq: seq,
-        ts: '2026-12-10T10:15:0$seq.123Z',
-        level: level,
-        source: source,
-        message: message);
+LogLine _line(int seq, String level, String source, String message) => LogLine(
+  seq: seq,
+  ts: '2026-12-10T10:15:0$seq.123Z',
+  level: level,
+  source: source,
+  message: message,
+);
 
 final _history = [
   _line(1, 'error', 'sing-box', 'dial tcp 198.51.100.7:443: i/o timeout'),
@@ -86,8 +86,11 @@ final _history = [
 ];
 
 /// Finds a log row by (part of) its message.
-Finder _row(String text) => find.byWidgetPredicate((w) =>
-    w is SelectableText && (w.textSpan?.toPlainText().contains(text) ?? false));
+Finder _row(String text) => find.byWidgetPredicate(
+  (w) =>
+      w is SelectableText &&
+      (w.textSpan?.toPlainText().contains(text) ?? false),
+);
 
 class _Harness {
   _Harness(this.client, this.session, this.saved, this.settingsOpened);
@@ -106,16 +109,18 @@ Future<_Harness> _pump(WidgetTester tester, {_LogClient? client}) async {
   final session = DaemonSession(c)..start();
   final saved = <String, String>{};
   final settingsOpened = <void>[];
-  await tester.pumpWidget(MaterialApp(
-    home: Scaffold(
-      body: LogsPage(
-        session: session,
-        pickSavePath: (name) async => '/out/$name',
-        writeFile: (path, text) async => saved[path] = text,
-        onOpenSettings: () => settingsOpened.add(null),
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: LogsPage(
+          session: session,
+          pickSavePath: (name) async => '/out/$name',
+          writeFile: (path, text) async => saved[path] = text,
+          onOpenSettings: () => settingsOpened.add(null),
+        ),
       ),
     ),
-  ));
+  );
   c.events.add(const StateEvent());
   await tester.pump(); // connect → log_history
   await tester.pump(DaemonSession.feedNotifyInterval * 2);
@@ -128,7 +133,11 @@ Future<void> _done(WidgetTester tester, _Harness h) async {
   h.session.dispose();
 }
 
-Future<void> _live(WidgetTester tester, _Harness h, List<LogEvent> events) async {
+Future<void> _live(
+  WidgetTester tester,
+  _Harness h,
+  List<LogEvent> events,
+) async {
   for (final e in events) {
     h.client.events.add(e);
   }
@@ -146,12 +155,17 @@ Future<void> _pick(WidgetTester tester, String level) async {
 
 /// The menu entry for [level] (the menu must be open).
 PopupMenuItem<int> _entry(WidgetTester tester, String level) =>
-    tester.widget<PopupMenuItem<int>>(find.ancestor(
-        of: find.text(level).last, matching: find.byType(PopupMenuItem<int>)));
+    tester.widget<PopupMenuItem<int>>(
+      find.ancestor(
+        of: find.text(level).last,
+        matching: find.byType(PopupMenuItem<int>),
+      ),
+    );
 
 void main() {
-  testWidgets('history prefills the view with time, level and source',
-      (tester) async {
+  testWidgets('history prefills the view with time, level and source', (
+    tester,
+  ) async {
     final h = await _pump(tester);
     for (final l in _history) {
       expect(_row(l.message), findsOneWidget);
@@ -165,8 +179,9 @@ void main() {
     await _done(tester, h);
   });
 
-  testWidgets('the level selector and the filter narrow the view',
-      (tester) async {
+  testWidgets('the level selector and the filter narrow the view', (
+    tester,
+  ) async {
     final h = await _pump(tester);
     // One compact value, not a row of every level.
     expect(find.text('Show: debug'), findsOneWidget);
@@ -187,8 +202,9 @@ void main() {
     await _done(tester, h);
   });
 
-  testWidgets('the recording level caps the menu and the shown value',
-      (tester) async {
+  testWidgets('the recording level caps the menu and the shown value', (
+    tester,
+  ) async {
     final client = _LogClient()
       ..history = _history
       ..recording = 'info';
@@ -209,12 +225,14 @@ void main() {
     // Another client raises the level: the daemon logs the change.
     await _live(tester, h, [
       const LogEvent(
-          seq: 5,
-          ts: '2026-12-10T10:16:00.000Z',
-          level: 'info',
-          source: 'daemon',
-          message: 'settings changed: socks_port 10808 -> 1081, '
-              'log_level "info" -> "debug"'),
+        seq: 5,
+        ts: '2026-12-10T10:16:00.000Z',
+        level: 'info',
+        source: 'daemon',
+        message:
+            'settings changed: socks_port 10808 -> 1081, '
+            'log_level "info" -> "debug"',
+      ),
     ]);
     expect(find.text('Recording: debug'), findsOneWidget);
     expect(find.text('Show: debug'), findsOneWidget); // the choice returns
@@ -238,24 +256,27 @@ void main() {
     await _done(tester, h);
   });
 
-  testWidgets('Pause freezes the view and counts new lines; Follow resumes',
-      (tester) async {
+  testWidgets('Pause freezes the view and counts new lines; Follow resumes', (
+    tester,
+  ) async {
     final h = await _pump(tester);
     await tester.tap(find.text('Pause'));
     await tester.pump();
     await _live(tester, h, [
       const LogEvent(
-          seq: 5,
-          ts: '2026-12-10T10:16:00.000Z',
-          level: 'info',
-          source: 'daemon',
-          message: 'fresh five'),
+        seq: 5,
+        ts: '2026-12-10T10:16:00.000Z',
+        level: 'info',
+        source: 'daemon',
+        message: 'fresh five',
+      ),
       const LogEvent(
-          seq: 6,
-          ts: '2026-12-10T10:16:01.000Z',
-          level: 'info',
-          source: 'daemon',
-          message: 'fresh six'),
+        seq: 6,
+        ts: '2026-12-10T10:16:01.000Z',
+        level: 'info',
+        source: 'daemon',
+        message: 'fresh six',
+      ),
     ]);
     expect(find.text('Follow (2 new)'), findsOneWidget);
     expect(_row('fresh five'), findsNothing);
@@ -272,11 +293,12 @@ void main() {
     expect(find.textContaining('dropped'), findsNothing);
     await _live(tester, h, [
       const LogEvent(
-          seq: 9,
-          ts: '2026-12-10T10:16:00.000Z',
-          level: 'info',
-          source: 'xray',
-          message: 'after a gap'),
+        seq: 9,
+        ts: '2026-12-10T10:16:00.000Z',
+        level: 'info',
+        source: 'xray',
+        message: 'after a gap',
+      ),
     ]);
     expect(find.text('4 dropped'), findsOneWidget); // 5, 6, 7, 8
     // Clear empties the view and the counter, locally.
@@ -287,8 +309,9 @@ void main() {
     await _done(tester, h);
   });
 
-  testWidgets('Download saves every log file, skipping a rotated one',
-      (tester) async {
+  testWidgets('Download saves every log file, skipping a rotated one', (
+    tester,
+  ) async {
     final client = _LogClient()
       ..history = _history
       ..files = const [
@@ -329,8 +352,9 @@ void main() {
     await _done(tester, h);
   });
 
-  testWidgets('an older daemon: Download saves the shown lines instead',
-      (tester) async {
+  testWidgets('an older daemon: Download saves the shown lines instead', (
+    tester,
+  ) async {
     final h = await _pump(tester); // files == null: no log_files verb
     await tester.tap(find.text('Download'));
     await tester.pumpAndSettle();
@@ -340,15 +364,19 @@ void main() {
     expect(rows, hasLength(4));
     // ISO 8601 local time with milliseconds and the zone offset.
     expect(
-        rows.first,
-        matches(RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.123[+-]\d\d:\d\d  '
-            r'ERROR  sing-box  dial tcp 198\.51\.100\.7:443: i/o timeout$')));
+      rows.first,
+      matches(
+        RegExp(
+          r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.123[+-]\d\d:\d\d  '
+          r'ERROR  sing-box  dial tcp 198\.51\.100\.7:443: i/o timeout$',
+        ),
+      ),
+    );
     expect(find.textContaining('cannot export its log files'), findsOneWidget);
     await _done(tester, h);
   });
 
-  testWidgets('every file rotated away: the fallback says so',
-      (tester) async {
+  testWidgets('every file rotated away: the fallback says so', (tester) async {
     final client = _LogClient()
       ..history = _history
       ..files = const [LogFileInfo(name: 'daemon-gone.log', size: 9)];
@@ -356,23 +384,27 @@ void main() {
     await tester.tap(find.text('Download'));
     await tester.pumpAndSettle();
     expect(h.saved.values.single.trimRight().split('\n'), hasLength(4));
-    expect(find.textContaining('rotated away during the download'),
-        findsOneWidget);
+    expect(
+      find.textContaining('rotated away during the download'),
+      findsOneWidget,
+    );
     expect(find.textContaining('cannot export'), findsNothing);
     await _done(tester, h);
   });
 
-  testWidgets('wheel scrolling away pauses; scrolling back follows',
-      (tester) async {
+  testWidgets('wheel scrolling away pauses; scrolling back follows', (
+    tester,
+  ) async {
     final client = _LogClient()
       ..history = [
         for (var seq = 1; seq <= 300; seq++)
           LogLine(
-              seq: seq,
-              ts: '2026-12-10T10:15:00.000Z',
-              level: 'info',
-              source: 'daemon',
-              message: 'line $seq'),
+            seq: seq,
+            ts: '2026-12-10T10:15:00.000Z',
+            level: 'info',
+            source: 'daemon',
+            message: 'line $seq',
+          ),
       ];
     final h = await _pump(tester, client: client);
     expect(find.text('Pause'), findsOneWidget);
@@ -386,11 +418,12 @@ void main() {
     // New lines while scrolled away are counted, the view stays put.
     await _live(tester, h, [
       const LogEvent(
-          seq: 301,
-          ts: '2026-12-10T10:16:00.000Z',
-          level: 'info',
-          source: 'daemon',
-          message: 'line 301'),
+        seq: 301,
+        ts: '2026-12-10T10:16:00.000Z',
+        level: 'info',
+        source: 'daemon',
+        message: 'line 301',
+      ),
     ]);
     expect(find.text('Follow (1 new)'), findsOneWidget);
     // Wheel back down to the newest line: following again.
@@ -401,19 +434,21 @@ void main() {
     await _done(tester, h);
   });
 
-  testWidgets('an explicit Pause survives a bounce past the newest line',
-      (tester) async {
+  testWidgets('an explicit Pause survives a bounce past the newest line', (
+    tester,
+  ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     try {
       final client = _LogClient()
         ..history = [
           for (var seq = 1; seq <= 300; seq++)
             LogLine(
-                seq: seq,
-                ts: '2026-12-10T10:15:00.000Z',
-                level: 'info',
-                source: 'daemon',
-                message: 'line $seq'),
+              seq: seq,
+              ts: '2026-12-10T10:15:00.000Z',
+              level: 'info',
+              source: 'daemon',
+              message: 'line $seq',
+            ),
         ];
       final h = await _pump(tester, client: client);
       await tester.tap(find.text('Pause'));

@@ -81,17 +81,17 @@ class WindowsTray extends TrayController {
   }
 
   List<Object?> _serialize(List<TrayMenuItem> items) => [
-        for (final it in items)
-          if (it.isSeparator)
-            {'type': 'separator'}
-          else
-            {
-              'id': it.id,
-              'label': it.displayLabel,
-              'enabled': it.isEnabled,
-              if (it.isSubmenu) 'submenu': _serialize(it.children),
-            },
-      ];
+    for (final it in items)
+      if (it.isSeparator)
+        {'type': 'separator'}
+      else
+        {
+          'id': it.id,
+          'label': it.displayLabel,
+          'enabled': it.isEnabled,
+          if (it.isSubmenu) 'submenu': _serialize(it.children),
+        },
+  ];
 
   @override
   Future<void> platformSetIcon(TrayState state) async {
