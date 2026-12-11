@@ -80,6 +80,13 @@ class _FakeClient extends DaemonClient {
   Future<List<SubscriptionInfo>> listSubscriptions() async => subs;
 
   @override
+  Future<DiagnosisInfo> diagnose(String node) async => DiagnosisInfo(
+    node: nodes.firstWhere((n) => n.id == node).name,
+    ok: true,
+    verdict: 'Works',
+  );
+
+  @override
   Future<void> selectNode(String id) async {
     selected.add(id);
   }
@@ -129,7 +136,11 @@ const emptySub = SubscriptionInfo(
 
 /// Pumps HomePage over [client] in a viewport tall enough that the rows
 /// below the ~350 px status header actually get built by the lazy sliver.
-Future<void> _pumpHome(WidgetTester tester, DaemonClient client) async {
+Future<void> _pumpHome(
+  WidgetTester tester,
+  DaemonClient client, {
+  ValueChanged<String>? onOpenDoctor,
+}) async {
   tester.view.physicalSize = const Size(1000, 1600);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -137,7 +148,11 @@ Future<void> _pumpHome(WidgetTester tester, DaemonClient client) async {
   addTearDown(session.dispose);
   await tester.pumpWidget(
     MaterialApp(
-      home: HomePage(client: client, session: session),
+      home: HomePage(
+        client: client,
+        session: session,
+        onOpenDoctor: onOpenDoctor,
+      ),
     ),
   );
   await tester.pumpAndSettle(); // lets _load()'s canned futures land
@@ -227,6 +242,25 @@ void main() {
     );
     expect(find.text('90s'), findsOneWidget); // the get_group probe interval
     expect(find.text('Hand-picked nodes'), findsOneWidget);
+  });
+
+  testWidgets('Diagnose → Open in Doctor hands the node id to the shell', (
+    tester,
+  ) async {
+    final opened = <String>[];
+    final client = _FakeClient(nodes: [tokyo]);
+    await _pumpHome(tester, client, onOpenDoctor: opened.add);
+
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Diagnose'));
+    await tester.pumpAndSettle();
+    expect(find.text('Works'), findsOneWidget); // the ladder headline
+
+    await tester.tap(find.text('Open in Doctor'));
+    await tester.pumpAndSettle();
+    expect(opened, ['n1']);
+    expect(find.byType(DiagnosisDialog), findsNothing);
   });
 
   testWidgets(

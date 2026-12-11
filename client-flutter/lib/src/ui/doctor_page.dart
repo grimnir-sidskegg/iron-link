@@ -1,24 +1,80 @@
-import 'dart:io' show Platform;
+import 'dart:io' show FileSystemException, Platform, File;
 
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
+import '../app/diag_report.dart';
+import '../app/session.dart';
+import '../app/version.dart';
 import '../ipc/client.dart';
 import '../wire/wire.dart';
 import 'app.dart';
+import 'node_ladder.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_typography.dart';
 import 'widgets/iron_widgets.dart';
 
-/// The "Doctor" tab: a battery of read-only connection checks, one row each.
-/// Running the doctor probes the network (a few seconds) and lists every
-/// check's verdict; a check that found a fixable setting offers an Apply
-/// action. Nothing changes until the user accepts a remedy. The first check is
-/// connectivity + address family (IPv4 / IPv6 reachability, the OS resolver,
-/// and whether the DNS strategy matches what's actually reachable).
+/// Asks the user where to save the report; null when cancelled.
+typedef ReportPathPicker = Future<String?> Function(String suggestedName);
+
+/// Writes [text] to [path].
+typedef ReportFileWriter = Future<void> Function(String path, String text);
+
+/// Puts [text] on the clipboard.
+typedef ClipboardWriter = Future<void> Function(String text);
+
+Future<String?> _pickWithDialog(String suggestedName) async {
+  final location = await getSaveLocation(
+    suggestedName: suggestedName,
+    acceptedTypeGroups: const [
+      XTypeGroup(label: 'Text report', extensions: ['txt']),
+      XTypeGroup(label: 'JSON report', extensions: ['json']),
+    ],
+  );
+  return location?.path;
+}
+
+Future<void> _writeFile(String path, String text) =>
+    File(path).writeAsString(text);
+
+Future<void> _copy(String text) => Clipboard.setData(ClipboardData(text: text));
+
+/// The "Doctor" tab — the full diagnosis of one node plus this device and
+/// network. On top, the staged node ladder (the same one the node menu's
+/// Diagnose shows) for the active node or one picked here; below, the
+/// device/network checks; then the heavier on-demand probes (every node,
+/// network report, docker/LAN forwarding). Everything collected while the
+/// page is open can be copied or saved as one report. A check that found a
+/// fixable setting offers an Apply action; nothing changes until accepted.
 class DoctorPage extends StatefulWidget {
-  const DoctorPage({super.key, required this.client});
+  const DoctorPage({
+    super.key,
+    required this.client,
+    this.session,
+    this.initialNode,
+    this.pickSavePath = _pickWithDialog,
+    this.writeFile = _writeFile,
+    this.copyText = _copy,
+  });
 
   final DaemonClient client;
+
+  /// Supplies the daemon version and the running session's TUN / routing
+  /// for the report; optional so the page works stand-alone.
+  final DaemonSession? session;
+
+  /// Node id to diagnose first; null = the active node.
+  final String? initialNode;
+
+  /// The save dialog; injected in tests.
+  final ReportPathPicker pickSavePath;
+
+  /// The file write; injected in tests.
+  final ReportFileWriter writeFile;
+
+  /// The clipboard write; injected in tests.
+  final ClipboardWriter copyText;
 
   @override
   State<DoctorPage> createState() => _DoctorPageState();
@@ -26,6 +82,7 @@ class DoctorPage extends StatefulWidget {
 
 class _DoctorPageState extends State<DoctorPage> {
   List<DoctorCheck>? _checks; // null until the first run completes
+  DiagnosisInfo? _diagnosis; // the ladder of the latest run
   List<DoctorCheck>? _nodeChecks; // null until "probe all nodes" is pressed
   List<DoctorCheck>? _netReport; // null until "network report" is pressed
   List<DoctorCheck>? _dockerChecks; // null until the docker "check" is pressed
@@ -33,12 +90,37 @@ class _DoctorPageState extends State<DoctorPage> {
   bool _runningNodes = false;
   bool _runningNet = false;
   bool _runningDocker = false;
+  bool _exporting = false;
+  bool _hideAddresses = false;
   String? _error;
+
+  /// Dialable nodes of the active profile, for the picker (null until
+  /// listed, or when listing failed — the picker then hides).
+  List<NodeInfo>? _nodes;
+
+  /// The picked node id; null = the active node.
+  String? _node;
+
+  /// Every ladder run while the page is open, latest per node, in run order
+  /// — all of them go into the report.
+  final List<DiagnosisInfo> _ladders = [];
 
   @override
   void initState() {
     super.initState();
+    _node = widget.initialNode;
+    _loadNodes();
     _run();
+  }
+
+  Future<void> _loadNodes() async {
+    try {
+      final nodes = await widget.client.listNodes();
+      if (!mounted) return;
+      setState(() => _nodes = nodes.where((n) => !n.isGroup).toList());
+    } on ClientException {
+      // The picker is optional; the run itself reports daemon trouble.
+    }
   }
 
   Future<void> _run() async {
@@ -47,15 +129,30 @@ class _DoctorPageState extends State<DoctorPage> {
       _error = null;
     });
     try {
-      final checks = await widget.client.doctor();
+      final reply = await widget.client.doctorReport(node: _node);
       if (!mounted) return;
-      setState(() => _checks = checks);
+      setState(() {
+        _checks = reply.checks;
+        _diagnosis = reply.diagnosis;
+        final d = reply.diagnosis;
+        if (d != null) {
+          _ladders
+            ..removeWhere((l) => l.node == d.node)
+            ..add(d);
+        }
+      });
     } on ClientException catch (e) {
       if (!mounted) return;
       setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _running = false);
     }
+  }
+
+  void _pickNode(String? id) {
+    if (id == _node) return;
+    setState(() => _node = id);
+    _run();
   }
 
   /// Probes every node's camouflage (the heavier sweep behind its own button).
@@ -117,15 +214,88 @@ class _DoctorPageState extends State<DoctorPage> {
     if (ok && mounted) await _run();
   }
 
+  // ---- export ---------------------------------------------------------------
+
+  /// Assembles the report from everything collected so far, plus a fresh
+  /// settings summary (left out when the daemon cannot be read).
+  Future<DiagReport> _buildReport() async {
+    Settings? settings;
+    try {
+      settings = await widget.client.getSettings();
+    } on ClientException {
+      settings = null;
+    }
+    final session = widget.session;
+    return DiagReport(
+      generatedAt: DateTime.now().toUtc(),
+      clientVersion: clientVersion,
+      daemonVersion: session?.daemonVersion,
+      os: '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
+      ladders: List.of(_ladders),
+      sections: [
+        if (_checks != null) DiagSection('Device and network', _checks!),
+        if (_nodeChecks != null) DiagSection('All nodes', _nodeChecks!),
+        if (_netReport != null) DiagSection('Network report', _netReport!),
+        if (_dockerChecks != null)
+          DiagSection('Docker / LAN forwarding', _dockerChecks!),
+      ],
+      settings: DiagSettingsSummary.from(
+        settings,
+        session != null && session.isRunning ? session.active : null,
+      ),
+    );
+  }
+
+  Future<void> _copyReport() async {
+    setState(() => _exporting = true);
+    try {
+      final report = await _buildReport();
+      await widget.copyText(report.toText(hideAddresses: _hideAddresses));
+      if (mounted) showSnack(context, 'Report copied to the clipboard');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  /// Saves the report where the user picks: JSON when the chosen name ends
+  /// in `.json`, plain text otherwise.
+  Future<void> _saveReport() async {
+    final stamp = DateTime.now()
+        .toUtc()
+        .toIso8601String()
+        .replaceAll(RegExp(r'[-:]'), '')
+        .split('.')
+        .first;
+    final path = await widget.pickSavePath('iron-link-doctor-${stamp}Z.txt');
+    if (path == null || !mounted) return; // cancelled
+    setState(() => _exporting = true);
+    try {
+      final report = await _buildReport();
+      final body = path.toLowerCase().endsWith('.json')
+          ? report.toJsonText(hideAddresses: _hideAddresses)
+          : report.toText(hideAddresses: _hideAddresses);
+      await widget.writeFile(path, body);
+      if (mounted) showSnack(context, 'Report saved to $path');
+    } on FileSystemException catch (e) {
+      if (mounted) {
+        showSnack(context, 'Could not save: ${e.message}', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.iron;
+    final ready = _checks != null && !_exporting;
     return Scaffold(
       backgroundColor: t.panel,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Screen-title row: title + one-line subtitle + the General refresh.
+          // Screen-title row: title + subtitle, the export controls and the
+          // refresh.
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
             child: Row(
@@ -139,7 +309,7 @@ class _DoctorPageState extends State<DoctorPage> {
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
-                          'Connection health checks.',
+                          'Node, device and network diagnosis.',
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(color: t.dim),
                         ),
@@ -148,6 +318,38 @@ class _DoctorPageState extends State<DoctorPage> {
                   ),
                 ),
                 const SizedBox(width: 12),
+                Tooltip(
+                  message: 'Mask IP addresses and hostnames in the report',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Hide addresses',
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: t.dim),
+                      ),
+                      const SizedBox(width: 8),
+                      IronSwitch(
+                        key: const ValueKey('hide-addresses'),
+                        value: _hideAddresses,
+                        onChanged: (v) => setState(() => _hideAddresses = v),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                IronButton(
+                  label: 'Copy report',
+                  icon: Icons.copy_all_outlined,
+                  onPressed: ready ? _copyReport : null,
+                ),
+                const SizedBox(width: 8),
+                IronButton(
+                  label: 'Save report',
+                  icon: Icons.save_alt,
+                  onPressed: ready ? _saveReport : null,
+                ),
+                const SizedBox(width: 8),
                 IronIconButton(
                   icon: Icons.refresh,
                   tooltip: 'Run the checks again',
@@ -182,9 +384,12 @@ class _DoctorPageState extends State<DoctorPage> {
     }
 
     final children = <Widget>[
-      // ---- General: the auto-run battery + the "probe all nodes" action ----
+      // ---- Node: the staged ladder for the active / picked node ----------
+      _sectionHeader('Node', action: _nodePicker()),
+      _ladderCard(),
+      // ---- Device and network: the auto-run battery ----------------------
       _sectionHeader(
-        'General',
+        'Device and network',
         action: _actionButton(
           label: 'Run checks',
           icon: Icons.refresh,
@@ -194,9 +399,10 @@ class _DoctorPageState extends State<DoctorPage> {
       ),
       _summary(checks),
       for (final c in checks) _CheckCard(check: c, onApply: _apply),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: _actionButton(
+      // ---- All nodes: the camouflage sweep -------------------------------
+      _sectionHeader(
+        'All nodes',
+        action: _actionButton(
           label: 'Probe all nodes',
           icon: Icons.lan_outlined,
           running: _runningNodes,
@@ -205,13 +411,15 @@ class _DoctorPageState extends State<DoctorPage> {
       ),
     ];
     final nodeChecks = _nodeChecks;
-    if (nodeChecks != null) {
-      if (nodeChecks.isEmpty) {
-        children.add(_hint('No TLS-bearing nodes to probe.'));
-      } else {
-        for (final c in nodeChecks) {
-          children.add(_CheckCard(check: c, onApply: _apply));
-        }
+    if (nodeChecks == null) {
+      children.add(
+        _hint('Checks the TLS camouflage of every node in the profile.'),
+      );
+    } else if (nodeChecks.isEmpty) {
+      children.add(_hint('No TLS-bearing nodes to probe.'));
+    } else {
+      for (final c in nodeChecks) {
+        children.add(_CheckCard(check: c, onApply: _apply));
       }
     }
 
@@ -282,6 +490,47 @@ class _DoctorPageState extends State<DoctorPage> {
         ),
       ),
     );
+  }
+
+  /// The node picker: "Active node" plus every dialable node of the active
+  /// profile. Picking one re-runs the doctor for it.
+  Widget? _nodePicker() {
+    final nodes = _nodes;
+    if (nodes == null) return null;
+    final active = nodes.where((n) => n.active).firstOrNull;
+    final known = _node == null || nodes.any((n) => n.id == _node);
+    return DropdownButton<String?>(
+      key: const ValueKey('doctor-node-picker'),
+      value: known ? _node : null,
+      isDense: true,
+      underline: const SizedBox.shrink(),
+      onChanged: _running ? null : _pickNode,
+      items: [
+        DropdownMenuItem<String?>(
+          value: null,
+          child: Text(
+            active == null ? 'Active node' : 'Active node (${active.name})',
+          ),
+        ),
+        for (final n in nodes)
+          DropdownMenuItem<String?>(value: n.id, child: Text(n.name)),
+      ],
+    );
+  }
+
+  /// The node ladder card, or a note when the reply carried none (no node
+  /// to diagnose, or a daemon predating the ladder).
+  Widget _ladderCard() {
+    final d = _diagnosis;
+    if (d == null) {
+      return _hint(
+        _running
+            ? 'Diagnosing…'
+            : 'No node diagnosis in this report — no active node, or the '
+                  'daemon is older than this app.',
+      );
+    }
+    return IronCard(child: NodeLadder(diagnosis: d));
   }
 
   /// A section divider: the uppercase faint title with an optional trailing

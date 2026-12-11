@@ -540,6 +540,7 @@ class Settings {
     this.autoUpdate = true,
     this.updateViaTunnel = true,
     this.updateViaDirect = true,
+    this.diagnostics,
   }) : dns = dns ?? DnsSettings(),
        lanBypass = lanBypass ?? LanBypassSettings(),
        tun = tun ?? TunSettings(),
@@ -566,6 +567,11 @@ class Settings {
     autoUpdate: _bool(json['auto_update'], true),
     updateViaTunnel: _bool(json['update_via_tunnel'], true),
     updateViaDirect: _bool(json['update_via_direct'], true),
+    diagnostics: json['diagnostics'] is Map<String, Object?>
+        ? DiagnosticsSettings.fromJson(
+            json['diagnostics'] as Map<String, Object?>,
+          )
+        : null,
   );
 
   /// "error" / "warn" / "info" / "debug".
@@ -592,6 +598,11 @@ class Settings {
   /// is off). Both via-flags off disables the check's transport entirely.
   bool updateViaDirect;
 
+  /// Node-diagnosis knobs. Null when the daemon predates them (the key is
+  /// then left out of the document sent back, so an older daemon sees the
+  /// exact shape it knows); the editor creates it on first edit.
+  DiagnosticsSettings? diagnostics;
+
   Map<String, Object?> toJson() => {
     'log_level': logLevel,
     'ip_version': ipVersion,
@@ -605,6 +616,31 @@ class Settings {
     'auto_update': autoUpdate,
     'update_via_tunnel': updateViaTunnel,
     'update_via_direct': updateViaDirect,
+    'diagnostics': ?diagnostics?.toJson(),
+  };
+}
+
+/// Node-diagnosis knobs (`settings.diagnostics`): [controlSnis] are extra
+/// hostnames the TLS stage tries next to the node's own SNI (a control that
+/// passes where the node's SNI fails proves SNI filtering); [bulkUrl] is the
+/// download the bulk stage fetches through the node (empty = the daemon's
+/// built-in default).
+class DiagnosticsSettings {
+  DiagnosticsSettings({List<String>? controlSnis, this.bulkUrl = ''})
+    : controlSnis = controlSnis ?? [];
+
+  factory DiagnosticsSettings.fromJson(Map<String, Object?> json) =>
+      DiagnosticsSettings(
+        controlSnis: _strList(json['control_snis']).toList(),
+        bulkUrl: _str(json['bulk_url']),
+      );
+
+  List<String> controlSnis;
+  String bulkUrl;
+
+  Map<String, Object?> toJson() => {
+    'control_snis': controlSnis,
+    'bulk_url': bulkUrl,
   };
 }
 
@@ -843,40 +879,162 @@ class UpdateStatus {
   );
 }
 
-/// One diagnosis stage's outcome.
+/// Wire spellings for [StageInfo.status] / [StageAttempt.status].
+abstract final class StageStatus {
+  static const ok = 'ok';
+  static const warn = 'warn';
+  static const fail = 'fail';
+  static const skipped = 'skipped';
+
+  static const all = {ok, warn, fail, skipped};
+}
+
+String? _nonEmpty(Object? v) => v is String && v.isNotEmpty ? v : null;
+
+Map<String, int> _intMap(Object? v) {
+  if (v is! Map) return const {};
+  return {
+    for (final e in v.entries)
+      if (e.key is String && e.value is num)
+        e.key as String: (e.value as num).toInt(),
+  };
+}
+
+/// One attempt inside a diagnosis stage — a single dial / ClientHello.
+/// [target] is an address or a label (`sni=example.com`, `no SNI`);
+/// [family] is "ipv4" / "ipv6" / ""; [status] "ok" / "fail" / "skipped";
+/// [errorKind] one of refused / timeout / reset / unreachable / eof /
+/// tls_alert / dns / other; [note] explains a skipped attempt.
+class StageAttempt {
+  const StageAttempt({
+    this.target = '',
+    this.family = '',
+    this.status = '',
+    this.durationMs = 0,
+    this.error,
+    this.errorKind,
+    this.note,
+  });
+
+  StageAttempt.fromJson(Map<String, Object?> json)
+    : target = _str(json['target']),
+      family = _str(json['family']),
+      status = _str(json['status']),
+      durationMs = _int(json['duration_ms']),
+      error = _nonEmpty(json['error']),
+      errorKind = _nonEmpty(json['error_kind']),
+      note = _nonEmpty(json['note']);
+
+  final String target;
+  final String family;
+  final String status;
+  final int durationMs;
+  final String? error;
+  final String? errorKind;
+  final String? note;
+
+  Map<String, Object?> toJson() => {
+    'target': target,
+    'family': family,
+    'status': status,
+    'duration_ms': durationMs,
+    'error': ?error,
+    'error_kind': ?errorKind,
+    'note': ?note,
+  };
+}
+
+/// One diagnosis stage's outcome. [status] is "ok" / "warn" / "fail" /
+/// "skipped" from a current daemon; an older one sends only [ok] (+ [error]),
+/// so [effectiveStatus] derives it when absent. [ok] is true for ok and warn.
 class StageInfo {
   const StageInfo({
     required this.stage,
     required this.ok,
+    this.status,
     this.durationMs = 0,
     this.error,
+    this.detail,
+    this.hint,
+    this.attempts = const [],
+    this.metrics = const {},
   });
 
   StageInfo.fromJson(Map<String, Object?> json)
     : stage = _str(json['stage']),
       ok = _bool(json['ok']),
+      status = _nonEmpty(json['status']),
       durationMs = _int(json['duration_ms']),
-      error = _strOpt(json['error']);
+      error = _nonEmpty(json['error']),
+      detail = _nonEmpty(json['detail']),
+      hint = _nonEmpty(json['hint']),
+      attempts = _objList(json['attempts'])
+          .map(StageAttempt.fromJson)
+          .toList(growable: false),
+      metrics = _intMap(json['metrics']);
 
   final String stage;
   final bool ok;
+
+  /// The raw wire status; null from a daemon predating it.
+  final String? status;
   final int durationMs;
+
+  /// The raw error text (fail only).
   final String? error;
+
+  /// One-line human summary (for a skipped stage: why it was skipped).
+  final String? detail;
+
+  /// Likely cause + what to do (warn/fail only).
+  final String? hint;
+  final List<StageAttempt> attempts;
+
+  /// Stage counters: tcp `successes` / `tries`; bulk `bytes`,
+  /// `target_bytes`, `bytes_per_sec`, `stalled_at`.
+  final Map<String, int> metrics;
+
+  /// [status] when it is a known value, else derived from [ok].
+  String get effectiveStatus {
+    final s = status;
+    if (s != null && StageStatus.all.contains(s)) return s;
+    return ok ? StageStatus.ok : StageStatus.fail;
+  }
+
+  bool get isSkipped => effectiveStatus == StageStatus.skipped;
+
+  Map<String, Object?> toJson() => {
+    'stage': stage,
+    'ok': ok,
+    'status': effectiveStatus,
+    'duration_ms': durationMs,
+    'error': ?error,
+    'detail': ?detail,
+    'hint': ?hint,
+    if (attempts.isNotEmpty) 'attempts': [for (final a in attempts) a.toJson()],
+    if (metrics.isNotEmpty) 'metrics': metrics,
+  };
 }
 
-/// The staged-diagnosis verdict for one node.
+/// The staged-diagnosis verdict for one node. [verdict] (the one-line
+/// headline) and [core] (the core that ran the proxy stage) are absent from
+/// an older daemon.
 class DiagnosisInfo {
   const DiagnosisInfo({
     required this.node,
     required this.ok,
     this.failedStage,
+    this.verdict,
+    this.core,
     this.stages = const [],
   });
 
   DiagnosisInfo.fromJson(Map<String, Object?> json)
     : node = _str(json['node']),
       ok = _bool(json['ok']),
-      failedStage = _strOpt(json['failed_stage']),
+      failedStage = _nonEmpty(json['failed_stage']),
+      verdict = _nonEmpty(json['verdict']),
+      core = _nonEmpty(json['core']),
       stages = _objList(json['stages'])
           .map(StageInfo.fromJson)
           .toList(growable: false);
@@ -884,7 +1042,18 @@ class DiagnosisInfo {
   final String node;
   final bool ok;
   final String? failedStage;
+  final String? verdict;
+  final String? core;
   final List<StageInfo> stages;
+
+  Map<String, Object?> toJson() => {
+    'node': node,
+    'ok': ok,
+    'failed_stage': ?failedStage,
+    'verdict': ?verdict,
+    'core': ?core,
+    'stages': [for (final s in stages) s.toJson()],
+  };
 }
 
 // ---- daemon log -------------------------------------------------------------

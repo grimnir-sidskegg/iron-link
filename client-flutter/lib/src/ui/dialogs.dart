@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/formats.dart';
 import '../ipc/client.dart';
 import '../wire/wire.dart';
+import 'node_ladder.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_typography.dart';
 
@@ -54,14 +55,26 @@ Future<String?> promptAdd(BuildContext context) {
 /// swaps in the verdict (or the failure) when the probe settles — a diagnose
 /// runs every stage to its own budget, so a hung/timing-out node would
 /// otherwise leave the screen blank for the whole run before any window shows.
+/// The verdict renders as the shared [NodeLadder]; [onOpenInDoctor], when
+/// set, offers "Open in Doctor" (the same ladder plus the device/network
+/// checks and the export).
 class DiagnosisDialog extends StatelessWidget {
-  const DiagnosisDialog({super.key, required this.node, required this.pending});
+  const DiagnosisDialog({
+    super.key,
+    required this.node,
+    required this.pending,
+    this.onOpenInDoctor,
+  });
 
   /// The node under probe — titles the window while it is still running.
   final String node;
 
   /// The in-flight `diagnose` call; the dialog is built around it.
   final Future<DiagnosisInfo> pending;
+
+  /// Closes the dialog and shows this node on the Doctor tab; null hides
+  /// the action.
+  final VoidCallback? onOpenInDoctor;
 
   @override
   Widget build(BuildContext context) {
@@ -99,18 +112,30 @@ class DiagnosisDialog extends StatelessWidget {
             ),
           );
         }
-        return _verdict(context, snap.data!);
+        final verdict = snap.data!;
+        return _shell(
+          context,
+          leading: const Icon(Icons.troubleshoot),
+          title: 'Diagnosis: ${verdict.node.isEmpty ? node : verdict.node}',
+          content: SizedBox(
+            width: 540,
+            child: SingleChildScrollView(
+              child: NodeLadder(diagnosis: verdict, showNode: false),
+            ),
+          ),
+        );
       },
     );
   }
 
-  /// Bare title/content/Close frame, shared by the running and error states.
+  /// The title/content frame with the Open-in-Doctor + Close actions.
   Widget _shell(
     BuildContext context, {
     required Widget leading,
     required String title,
     required Widget content,
   }) {
+    final open = onOpenInDoctor;
     return AlertDialog(
       title: Row(
         children: [
@@ -121,57 +146,15 @@ class DiagnosisDialog extends StatelessWidget {
       ),
       content: content,
       actions: [
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-      ],
-    );
-  }
-
-  Widget _verdict(BuildContext context, DiagnosisInfo verdict) {
-    return AlertDialog(
-      title: Row(
-        children: [
-          Icon(
-            verdict.ok ? Icons.check_circle : Icons.error,
-            color: verdict.ok
-                ? context.appColors.statusRunning
-                : Theme.of(context).colorScheme.error,
+        if (open != null)
+          TextButton.icon(
+            icon: const Icon(Icons.health_and_safety_outlined, size: 18),
+            label: const Text('Open in Doctor'),
+            onPressed: () {
+              Navigator.pop(context);
+              open();
+            },
           ),
-          const SizedBox(width: 8),
-          Expanded(child: Text('Diagnosis: ${verdict.node}')),
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (!verdict.ok && verdict.failedStage != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Failed at: ${verdict.failedStage}',
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          for (final stage in verdict.stages)
-            ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                stage.ok ? Icons.check : Icons.close,
-                color: stage.ok
-                    ? context.appColors.statusRunning
-                    : Theme.of(context).colorScheme.error,
-                size: 18,
-              ),
-              title: Text('${stage.stage} · ${stage.durationMs} ms'),
-              subtitle: stage.error == null ? null : Text(stage.error!),
-            ),
-        ],
-      ),
-      actions: [
         FilledButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Close'),

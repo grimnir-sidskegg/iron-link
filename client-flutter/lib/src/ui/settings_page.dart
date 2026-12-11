@@ -45,6 +45,11 @@ class _SettingsPageState extends State<SettingsPage> {
   final _probeUrl = TextEditingController();
   final _probeBudget = TextEditingController();
   final _newCidr = TextEditingController();
+  final _bulkUrl = TextEditingController();
+  final _newSni = TextEditingController();
+
+  /// The add-SNI field's validation message; null when fine.
+  String? _sniError;
 
   @override
   void initState() {
@@ -61,6 +66,8 @@ class _SettingsPageState extends State<SettingsPage> {
       _probeUrl,
       _probeBudget,
       _newCidr,
+      _bulkUrl,
+      _newSni,
     ]) {
       c.dispose();
     }
@@ -82,6 +89,9 @@ class _SettingsPageState extends State<SettingsPage> {
         _userAgent.text = doc.subscriptionUserAgent;
         _probeUrl.text = doc.latencyProbe.url;
         _probeBudget.text = '${doc.latencyProbe.budgetSecs}';
+        _bulkUrl.text = doc.diagnostics?.bulkUrl ?? '';
+        _newSni.clear();
+        _sniError = null;
       });
     } on ClientException catch (e) {
       if (!mounted) return;
@@ -136,6 +146,12 @@ class _SettingsPageState extends State<SettingsPage> {
     doc.subscriptionUserAgent = _userAgent.text.trim();
     doc.latencyProbe.url = _probeUrl.text.trim();
     doc.latencyProbe.budgetSecs = int.tryParse(_probeBudget.text.trim()) ?? -1;
+    final bulkUrl = _bulkUrl.text.trim();
+    // Only materialize the diagnostics block when there is something to
+    // send — an older daemon then keeps receiving the shape it knows.
+    if (doc.diagnostics != null || bulkUrl.isNotEmpty) {
+      (doc.diagnostics ??= DiagnosticsSettings()).bulkUrl = bulkUrl;
+    }
 
     setState(() => _saving = true);
     try {
@@ -474,8 +490,105 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         _textFieldRow('Latency probe URL', _probeUrl),
         _numFieldRow('Probe budget', 'seconds', _probeBudget),
+        _textFieldRow(
+          'Bulk test URL',
+          _bulkUrl,
+          subtitle: 'Node diagnosis download; empty = built-in default',
+        ),
+        _sniEditor(doc),
       ],
     );
+  }
+
+  /// The control-SNI list of the node diagnosis: hostnames the TLS stage
+  /// tries next to the node's own SNI. A chip list + an add field with
+  /// basic hostname validation.
+  Widget _sniEditor(Settings doc) {
+    final t = context.iron;
+    final snis = doc.diagnostics?.controlSnis ?? const <String>[];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Control SNIs', style: Theme.of(context).textTheme.titleSmall),
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 10),
+            child: Text(
+              'Hostnames the TLS check tries next to the node\'s own SNI — '
+              'one that passes where the node\'s fails shows the network '
+              'filters by SNI.',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: t.dim),
+            ),
+          ),
+          if (snis.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final sni in snis)
+                    InputChip(
+                      label: Text(sni),
+                      onDeleted: () =>
+                          _edit(() => doc.diagnostics!.controlSnis.remove(sni)),
+                    ),
+                ],
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('add-control-sni'),
+                  controller: _newSni,
+                  style: TextStyle(color: t.text),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: 'Add control SNI',
+                    hintText: 'www.example.com',
+                    errorText: _sniError,
+                  ),
+                  onSubmitted: (_) => _addSni(doc),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IronIconButton(
+                icon: Icons.add,
+                onPressed: () => _addSni(doc),
+                tooltip: 'Add control SNI',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static final _hostname = RegExp(
+    r'^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$',
+  );
+
+  void _addSni(Settings doc) {
+    final sni = _newSni.text.trim().toLowerCase();
+    if (sni.isEmpty) return;
+    final current = doc.diagnostics?.controlSnis ?? const <String>[];
+    final String? error = !_hostname.hasMatch(sni)
+        ? 'Not a hostname (e.g. www.example.com)'
+        : current.contains(sni)
+        ? 'Already in the list'
+        : null;
+    if (error != null) {
+      setState(() => _sniError = error);
+      return;
+    }
+    _edit(() {
+      (doc.diagnostics ??= DiagnosticsSettings()).controlSnis.add(sni);
+      _newSni.clear();
+      _sniError = null;
+    });
   }
 
   /// A static footer line — the app name plus the active profile when one is

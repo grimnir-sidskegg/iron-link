@@ -87,6 +87,16 @@ class ThemeController extends ChangeNotifier {
     unawaited(_store.write(_familyId, _mode, _reduceMotion));
   }
 
+  /// The default selection without reading the persisted one — for widget
+  /// tests that need a controller. Nothing is written unless it is changed.
+  @visibleForTesting
+  factory ThemeController.defaults() => ThemeController._(
+    _ThemeStore(),
+    themeFamilies.first.id,
+    ThemeMode.dark,
+    false,
+  );
+
   /// Reads the persisted selection (falling back to the defaults, and migrating
   /// any pre-pairing single-theme id) before the app builds, so the first frame
   /// is already the right theme.

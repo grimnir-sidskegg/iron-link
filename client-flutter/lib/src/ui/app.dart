@@ -75,6 +75,18 @@ class _Shell extends StatefulWidget {
 class _ShellState extends State<_Shell> {
   int _page = _initialPage();
 
+  /// The node the Doctor tab opens on (set by the Diagnose dialog's "Open in
+  /// Doctor"; null = the active node). [_doctorRun] re-keys the page so a
+  /// second hand-off starts a fresh run.
+  String? _doctorNode;
+  int _doctorRun = 0;
+
+  void _openDoctor(String nodeId) => setState(() {
+    _doctorNode = nodeId;
+    _doctorRun++;
+    _page = _Tab.doctor.index;
+  });
+
   // The nav only depends on (connected, running, update offered); rebuilding
   // it on every session notify would mean a rebuild per traffic tick — listen
   // manually and setState only when those bits actually change.
@@ -121,7 +133,11 @@ class _ShellState extends State<_Shell> {
   Widget build(BuildContext context) {
     final t = context.iron;
     final body = switch (_Tab.values[_page]) {
-      _Tab.home => HomePage(client: widget.client, session: widget.session),
+      _Tab.home => HomePage(
+        client: widget.client,
+        session: widget.session,
+        onOpenDoctor: _openDoctor,
+      ),
       _Tab.routing => RoutingPage(
         client: widget.client,
         session: widget.session,
@@ -134,7 +150,12 @@ class _ShellState extends State<_Shell> {
         client: widget.client,
         session: widget.session,
       ),
-      _Tab.doctor => DoctorPage(client: widget.client),
+      _Tab.doctor => DoctorPage(
+        key: ValueKey(_doctorRun),
+        client: widget.client,
+        session: widget.session,
+        initialNode: _doctorNode,
+      ),
       _Tab.updates => UpdatesPage(
         client: widget.client,
         session: widget.session,
@@ -163,7 +184,10 @@ class _ShellState extends State<_Shell> {
               connected: _connected,
               running: _running,
               updateOffered: _updateOffered,
-              onSelect: (i) => setState(() => _page = i),
+              onSelect: (i) => setState(() {
+                _page = i;
+                _doctorNode = null; // the nav opens Doctor on the active node
+              }),
               profile: ProfilePill(
                 client: widget.client,
                 session: widget.session,

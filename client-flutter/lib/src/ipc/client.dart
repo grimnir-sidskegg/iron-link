@@ -273,8 +273,12 @@ class DaemonClient {
   )).destinations;
 
   /// `doctor` — the ordered connection-doctor checks (one row each).
-  Future<List<DoctorCheck>> doctor() async =>
-      (await _expect<DoctorReportResponse>(const DoctorRequest())).checks;
+  Future<List<DoctorCheck>> doctor() async => (await doctorReport()).checks;
+
+  /// `doctor` — the full reply: the checks plus the node ladder (for [node],
+  /// or the active node when null).
+  Future<DoctorReportResponse> doctorReport({String? node}) =>
+      _expect<DoctorReportResponse>(DoctorRequest(node: node));
 
   /// `doctor_nodes` — a camouflage check for every node in the active profile.
   Future<List<DoctorCheck>> doctorNodes() async =>

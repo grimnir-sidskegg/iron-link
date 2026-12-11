@@ -325,16 +325,22 @@ final class DestinationsResponse extends Response {
 }
 
 /// `doctor_report` — the ordered connection-doctor checks (the `doctor`
-/// reply); each is one row on the Doctor tab.
+/// reply); each is one row on the Doctor tab. [diagnosis] is the node ladder
+/// the `doctor` verb ran (absent from an older daemon and from the other
+/// verbs that share this reply).
 final class DoctorReportResponse extends Response {
-  const DoctorReportResponse({this.checks = const []});
+  const DoctorReportResponse({this.checks = const [], this.diagnosis});
 
   DoctorReportResponse.fromJson(Map<String, Object?> json)
     : checks = _objList(json['checks'])
           .map(DoctorCheck.fromJson)
-          .toList(growable: false);
+          .toList(growable: false),
+      diagnosis = json['diagnosis'] is Map<String, Object?>
+          ? DiagnosisInfo.fromJson(json['diagnosis'] as Map<String, Object?>)
+          : null;
 
   final List<DoctorCheck> checks;
+  final DiagnosisInfo? diagnosis;
 }
 
 /// `settings` — the effective document (both verbs reply with it).

@@ -129,12 +129,16 @@ final class TrafficDestinationsRequest extends Request {
 }
 
 /// `doctor` — run the connection doctor (the "Doctor" tab): a battery of
-/// read-only network checks, one row each. Needs no running session.
+/// read-only network checks, one row each, plus the staged ladder of one
+/// node. Needs no running session. [node] (id or name) picks the node to
+/// diagnose; omitted, the daemon diagnoses the active one.
 final class DoctorRequest extends Request {
-  const DoctorRequest();
+  const DoctorRequest({this.node});
+
+  final String? node;
 
   @override
-  Map<String, Object?> toJson() => {'command': 'doctor'};
+  Map<String, Object?> toJson() => {'command': 'doctor', 'node': ?node};
 }
 
 /// `doctor_nodes` — probe the camouflage of EVERY node in the active profile

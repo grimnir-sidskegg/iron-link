@@ -20,10 +20,19 @@ import 'widgets/iron_widgets.dart';
 /// diagnose / pin / remove) where switch and select stay SEPARATE; subscription
 /// rows keep refresh / remove.
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.client, required this.session});
+  const HomePage({
+    super.key,
+    required this.client,
+    required this.session,
+    this.onOpenDoctor,
+  });
 
   final DaemonClient client;
   final DaemonSession session;
+
+  /// Shows the Doctor tab for a node id (the Diagnose dialog's "Open in
+  /// Doctor"); null hides that action.
+  final ValueChanged<String>? onOpenDoctor;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -419,6 +428,9 @@ class _HomePageState extends State<HomePage> {
       builder: (context) => DiagnosisDialog(
         node: node.name,
         pending: widget.client.diagnose(node.id),
+        onOpenInDoctor: widget.onOpenDoctor == null
+            ? null
+            : () => widget.onOpenDoctor!(node.id),
       ),
     );
   }
