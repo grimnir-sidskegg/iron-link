@@ -491,7 +491,7 @@ void main() {
       expect(rep.canStart, isFalse);
       expect(
         rep.detail,
-        'launchd reports the daemon running (pid 10526) but $_macSock is unreachable. See: $_macRoot/daemon.log',
+        'launchd reports the daemon running (pid 10526) but $_macSock is unreachable. See: /Library/Logs/iron-link',
       );
     });
 
@@ -709,7 +709,7 @@ void main() {
       expect(rep.canStart, isFalse);
       expect(
         rep.detail,
-        'The service is running but the pipe $_pipe is unreachable. See: %APPDATA%\\iron-link\\daemon.log',
+        'The service is running but the pipe $_pipe is unreachable. See: %ProgramData%\\iron-link\\logs',
       );
     });
 

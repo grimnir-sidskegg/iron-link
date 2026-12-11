@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/formats.dart';
 import '../app/session.dart';
 import '../ipc/client.dart';
+import '../platform/daemon_log_tail.dart';
 import '../platform/daemon_service.dart';
 import '../platform/open_url.dart';
 import '../wire/wire.dart';
@@ -57,6 +59,7 @@ class StatusHeader extends StatefulWidget {
     this.host,
     this.probe = probeDaemonService,
     this.start = startDaemonService,
+    this.readLogTail = readDaemonLogTail,
   });
 
   final DaemonClient client;
@@ -71,6 +74,10 @@ class StatusHeader extends StatefulWidget {
   final HostOs? host;
   final Future<ServiceReport> Function({Object? cause}) probe;
   final Future<StartResult> Function() start;
+
+  /// The daemon-down banner's log tail (journalctl / the log files where
+  /// readable without elevation); injected in tests.
+  final Future<LogTail> Function() readLogTail;
 
   @override
   State<StatusHeader> createState() => _StatusHeaderState();
@@ -129,6 +136,7 @@ class _StatusHeaderState extends State<StatusHeader> {
                   host: widget.host ?? HostOs.current,
                   probe: widget.probe,
                   start: widget.start,
+                  readLogTail: widget.readLogTail,
                 ),
               if (showUpdate) UpdateBanner(session: s, status: offered),
             ],
@@ -536,7 +544,8 @@ class _ServerPill extends StatelessWidget {
 /// lands a moment after the banner mounts; the Linux running-but-unreachable
 /// texts turn on the errno in it), and again after a Start — never on the
 /// 1 s reconnect cadence; the reconnect loop hides the banner as soon as the
-/// daemon answers.
+/// daemon answers. The daemon log's last lines are read alongside each probe
+/// and offered, collapsed, only when they could be read without elevation.
 class _DaemonDownBanner extends StatefulWidget {
   const _DaemonDownBanner({
     required this.session,
@@ -544,6 +553,7 @@ class _DaemonDownBanner extends StatefulWidget {
     required this.host,
     required this.probe,
     required this.start,
+    required this.readLogTail,
   });
 
   final DaemonSession session;
@@ -551,6 +561,7 @@ class _DaemonDownBanner extends StatefulWidget {
   final HostOs host;
   final Future<ServiceReport> Function({Object? cause}) probe;
   final Future<StartResult> Function() start;
+  final Future<LogTail> Function() readLogTail;
 
   @override
   State<_DaemonDownBanner> createState() => _DaemonDownBannerState();
@@ -558,6 +569,7 @@ class _DaemonDownBanner extends StatefulWidget {
 
 class _DaemonDownBannerState extends State<_DaemonDownBanner> {
   ServiceReport? _report;
+  LogTail? _tail;
   bool _busy = false;
   bool _probed = false;
 
@@ -582,9 +594,23 @@ class _DaemonDownBannerState extends State<_DaemonDownBanner> {
     _probe();
   }
 
+  /// The service probe and the log tail run side by side; the detail does
+  /// not wait for the log.
   Future<void> _probe() async {
+    final tail = _readTail();
     final report = await widget.probe(cause: widget.session.unreachableCause);
     if (mounted) setState(() => _report = report);
+    await tail;
+  }
+
+  Future<void> _readTail() async {
+    LogTail tail;
+    try {
+      tail = await widget.readLogTail();
+    } on Object {
+      return; // No tail is the quiet default.
+    }
+    if (mounted) setState(() => _tail = tail);
   }
 
   /// The banner goes away the moment the daemon answers, so a late outcome
@@ -611,6 +637,7 @@ class _DaemonDownBannerState extends State<_DaemonDownBanner> {
     final body = Theme.of(context).textTheme.bodyMedium
         ?.copyWith(color: t.text);
     final report = _report;
+    final tail = _tail;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: IronCard(
@@ -643,12 +670,96 @@ class _DaemonDownBannerState extends State<_DaemonDownBanner> {
                       ),
                     ],
                   ],
+                  if (tail != null && tail.hasLines) ...[
+                    const SizedBox(height: 10),
+                    _LogTailSection(tail: tail),
+                  ],
                 ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The daemon log's last lines under the banner: collapsed behind "Show last
+/// log lines"; open, a selectable monospace block with its source and a copy
+/// button.
+class _LogTailSection extends StatefulWidget {
+  const _LogTailSection({required this.tail});
+
+  final LogTail tail;
+
+  @override
+  State<_LogTailSection> createState() => _LogTailSectionState();
+}
+
+class _LogTailSectionState extends State<_LogTailSection> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.iron;
+    final text = widget.tail.lines.join('\n');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _open = !_open),
+            icon: Icon(_open ? Icons.expand_less : Icons.expand_more, size: 18),
+            label: Text(_open ? 'Hide last log lines' : 'Show last log lines'),
+            style: TextButton.styleFrom(foregroundColor: t.dim),
+          ),
+        ),
+        if (_open)
+          Container(
+            padding: const EdgeInsets.fromLTRB(10, 6, 4, 10),
+            decoration: BoxDecoration(
+              color: t.raised,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: t.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.tail.source,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.mono(11.5, color: t.faint),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Copy log lines',
+                      iconSize: 16,
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.copy, color: t.dim),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: text));
+                        if (context.mounted) {
+                          showSnack(context, 'Log lines copied.');
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SelectableText(
+                    text,
+                    style: context.mono(11.5, color: t.text),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

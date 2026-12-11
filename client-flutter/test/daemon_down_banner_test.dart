@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iron_link_flutter/src/app/session.dart';
 import 'package:iron_link_flutter/src/ipc/client.dart';
+import 'package:iron_link_flutter/src/platform/daemon_log_tail.dart';
 import 'package:iron_link_flutter/src/platform/daemon_service.dart';
 import 'package:iron_link_flutter/src/platform/open_url.dart';
 import 'package:iron_link_flutter/src/ui/status_header.dart';
@@ -28,14 +29,27 @@ const _running = ServiceReport(
   'The service is running but /dev/null is unreachable. See: journalctl -u iron-link',
 );
 
-/// Records the probes (with their cause) and the starts.
+const _noTail = LogTail.none('this user cannot read the system journal');
+
+/// Records the probes (with their cause), the log reads and the starts.
 class _Fakes {
-  _Fakes({this.report = _stopped, this.outcome = (StartOutcome.launched, '')});
+  _Fakes({
+    this.report = _stopped,
+    this.outcome = (StartOutcome.launched, ''),
+    this.tail = _noTail,
+  });
 
   ServiceReport report;
   StartResult outcome;
+  LogTail tail;
   final probes = <Object?>[];
   int starts = 0;
+  int tailReads = 0;
+
+  Future<LogTail> readLogTail() async {
+    tailReads++;
+    return tail;
+  }
 
   Future<ServiceReport> probe({Object? cause}) async {
     probes.add(cause);
@@ -67,6 +81,7 @@ Future<void> _pump(
             host: host,
             probe: f.probe,
             start: f.start,
+            readLogTail: f.readLogTail,
           ),
         ),
       ),
@@ -188,6 +203,77 @@ void main() {
     expect(f.starts, 2);
     expect(find.text('No authentication agent is available.'), findsOneWidget);
     expect(f.probes, hasLength(1));
+  });
+
+  group('log tail', () {
+    const tail = LogTail([
+      '2026-01-02T03:04:05.000Z INFO  daemon   starting',
+      '2026-01-02T03:04:05.100Z ERROR daemon   bind 203.0.113.9:443: address in use',
+    ], source: 'journalctl -u iron-link');
+    final show = find.text('Show last log lines');
+
+    testWidgets('no lines → no section', (tester) async {
+      final f = _Fakes();
+      await _pump(tester, _session(), f);
+      await tester.pump();
+      expect(f.tailReads, 1);
+      expect(find.text(_stopped.detail), findsOneWidget);
+      expect(show, findsNothing);
+      expect(find.byType(SelectableText), findsNothing);
+    });
+
+    testWidgets('lines → collapsed until opened, then selectable + copy', (
+      tester,
+    ) async {
+      final f = _Fakes(tail: tail);
+      await _pump(tester, _session(), f);
+      await tester.pump();
+      expect(show, findsOneWidget);
+      expect(find.byType(SelectableText), findsNothing);
+      expect(find.textContaining('address in use'), findsNothing);
+
+      await tester.tap(show);
+      await tester.pump();
+      expect(find.text('Hide last log lines'), findsOneWidget);
+      expect(find.text('journalctl -u iron-link'), findsOneWidget);
+      final text = tester.widget<SelectableText>(find.byType(SelectableText));
+      expect(text.data, tail.lines.join('\n'));
+      expect(find.byTooltip('Copy log lines'), findsOneWidget);
+
+      await tester.tap(find.text('Hide last log lines'));
+      await tester.pump();
+      expect(find.byType(SelectableText), findsNothing);
+    });
+
+    testWidgets('read with the probe only: once, then after a Start', (
+      tester,
+    ) async {
+      final f = _Fakes(tail: tail);
+      final session = _session(cause: null);
+      await _pump(tester, session, f);
+      await tester.pump();
+      expect(f.tailReads, 0);
+
+      session
+        ..unreachableCause = _enoent
+        ..notifyListeners();
+      await tester.pump();
+      await tester.pump();
+      expect(f.tailReads, 1);
+
+      // Reconnect failures do not re-read.
+      session
+        ..unreachableCause = const SocketException('connect')
+        ..notifyListeners();
+      await tester.pump();
+      expect(f.tailReads, 1);
+
+      await tester.tap(_startButton);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(f.tailReads, 2);
+      expect(f.probes, hasLength(2));
+    });
   });
 
   // The session's reconnect bookkeeping, without a socket: the private

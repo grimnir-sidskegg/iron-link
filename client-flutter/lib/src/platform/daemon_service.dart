@@ -81,12 +81,7 @@ Future<ServiceReport> probeDaemonService({
   final has = exists ?? ((p) => File(p).existsSync());
   return switch (host ?? HostOs.current) {
     HostOs.linux => await _probeSystemd(run, ep.socketPath(), cause),
-    HostOs.macos => await _probeLaunchd(
-      run,
-      has,
-      ep.socketPath(),
-      ep.configRoot(),
-    ),
+    HostOs.macos => await _probeLaunchd(run, has, ep.socketPath()),
     HostOs.windows => await _probeScm(
       run,
       environment ?? Platform.environment,
@@ -268,7 +263,6 @@ Future<ServiceReport> _probeLaunchd(
   ProcessRunner run,
   bool Function(String) exists,
   String endpoint,
-  String configRoot,
 ) async {
   final r = await _run(run, 'launchctl', [
     'print',
@@ -316,7 +310,7 @@ Future<ServiceReport> _probeLaunchd(
   return switch (state) {
     'running' => ServiceReport(
       ServiceState.running,
-      'launchd reports the daemon running (pid ${p['pid'] ?? '?'}) but $endpoint is unreachable. See: $configRoot/daemon.log',
+      'launchd reports the daemon running (pid ${p['pid'] ?? '?'}) but $endpoint is unreachable. See: /Library/Logs/iron-link',
     ),
     'not running' => ServiceReport(
       ServiceState.stopped,
@@ -446,7 +440,7 @@ Future<ServiceReport> _probeScm(
     case 'RUNNING':
       return ServiceReport(
         ServiceState.running,
-        'The service is running but the pipe $endpoint is unreachable. See: %APPDATA%\\iron-link\\daemon.log',
+        'The service is running but the pipe $endpoint is unreachable. See: %ProgramData%\\iron-link\\logs',
       );
     default:
       return ServiceReport(
