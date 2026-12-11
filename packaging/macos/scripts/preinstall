@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stop a running daemon before its binary is replaced.
+launchctl bootout system/org.iron-link.daemon 2>/dev/null || true
+exit 0

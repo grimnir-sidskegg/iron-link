@@ -94,4 +94,11 @@ committing the manifest pair to `updates/` on `main` — is in
 - **macOS** — the release tarball carries the daemon, `iron-link.app` and
   the launchd unit template; its `install.sh` installs all three. The bundle
   is ad-hoc signed and not notarized — `packaging/bundle/macos/INSTALL.md` covers
-  what that means for users.
+  what that means for users. The CI macOS leg also builds
+  `iron-link-<version>-darwin-arm64.pkg` (`packaging/macos/build-pkg.sh`):
+  the same three pieces plus pre/postinstall scripts that stop the daemon,
+  wire the launchd unit to the console user and start it again. The
+  Homebrew cask in the `homebrew-iron-link` tap wraps that pkg; after a
+  release, bump its `version` and `sha256` (from the pkg's `.sha256` asset).
+  Brew quarantines the downloaded pkg only, not the files it installs, so
+  the unsigned app opens without a Gatekeeper prompt.

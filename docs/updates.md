@@ -19,7 +19,9 @@ prompts.
 - **Linux** — notify-only: the install is managed outside the app, so the
   app never replaces it. Update from the release tarball; the banner carries
   the release notes link.
-- **macOS** — notify-only: the banner and the release notes link.
+- **macOS** — notify-only: the banner and the release notes link. A
+  Homebrew install updates with `brew upgrade --cask iron-link`, which
+  replaces the app and the daemon and restarts the daemon.
 
 Three settings govern it, all on by default:
 

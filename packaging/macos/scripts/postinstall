@@ -1,0 +1,44 @@
+#!/bin/sh
+# Wire the root daemon to the desktop user and start it. Same result as the
+# bundle's install.sh: the launchd unit carries the user's uid/gid and config
+# dir, the daemon hands the control socket in that dir to the user.
+#
+# The user is whoever owns the console session (the person who ran brew or
+# opened the pkg); SUDO_USER is the fallback for a headless install.
+set -eu
+
+LABEL=org.iron-link.daemon
+TEMPLATE=/usr/local/share/iron-link/$LABEL.plist
+PLIST=/Library/LaunchDaemons/$LABEL.plist
+LOG_DIR=/Library/Logs/iron-link
+
+U=$(stat -f %Su /dev/console 2>/dev/null || true)
+case "$U" in "" | root | loginwindow) U=${SUDO_USER:-} ;; esac
+if [ -z "$U" ] || [ "$U" = root ]; then
+    echo "iron-link: no desktop user found; run the bundle's install.sh as that user" >&2
+    exit 1
+fi
+U_UID=$(id -u "$U")
+U_GID=$(id -g "$U")
+U_HOME=$(dscl . -read "/Users/$U" NFSHomeDirectory | awk '{print $2}')
+CONFIG_DIR="$U_HOME/Library/Application Support/iron-link"
+
+# Owned by the user, 0700: the socket inside must be reachable by them. An
+# existing dir keeps its contents; only the dir itself is (re)owned.
+mkdir -p "$CONFIG_DIR"
+chown "$U_UID:$U_GID" "$CONFIG_DIR"
+chmod 0700 "$CONFIG_DIR"
+
+# launchd opens the stderr capture before the daemon runs and does not create
+# its directory. Root-only: the logs hold browsing history.
+install -d -o root -g wheel -m 0750 "$LOG_DIR"
+
+sed -e "s#__CONFIG_DIR__#$CONFIG_DIR#g" \
+    -e "s#__UID__#$U_UID#g" \
+    -e "s#__GID__#$U_GID#g" "$TEMPLATE" > "$PLIST"
+chown root:wheel "$PLIST"
+chmod 0644 "$PLIST"
+
+launchctl bootout "system/$LABEL" 2>/dev/null || true
+launchctl bootstrap system "$PLIST"
+exit 0

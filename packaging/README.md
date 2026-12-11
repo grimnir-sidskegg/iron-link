@@ -20,6 +20,10 @@ them).
   `linux/`, `macos/`, `windows/`, each with its own `INSTALL.md` and
   installer (`install.sh` or `install.ps1`). Each archive carries only its
   own OS's files.
+- **`macos/build-pkg.sh`** — builds `iron-link-<version>-darwin-arm64.pkg`
+  from the assembled macOS bundle dir (CI macOS leg). `macos/scripts/` holds
+  its preinstall (stop the daemon) and postinstall (fill in the launchd unit
+  for the console user, start it). The Homebrew cask installs this pkg.
 - **`linux/iron-link.desktop`** — the desktop entry copied into the Linux
   release tarball.
 - **`windows/iron-link.iss`** — the Inno Setup script (Windows only). Bundles

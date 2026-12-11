@@ -125,7 +125,9 @@ as an auto-start service (see `packaging/`).
 The daemon checks a minisign-signed update manifest about once a day: the
 signing key lives offline, a monotonic counter rejects rollbacks, and the
 request carries no identifiers. Windows updates install in one click;
-Linux and macOS are notify-only. The full design — behavior, integrity
+Linux and macOS are notify-only (on macOS, a Homebrew install —
+`brew install --cask grimnir-sidskegg/iron-link/iron-link` — updates with
+`brew upgrade --cask iron-link`). The full design — behavior, integrity
 model, local testing, release procedure — is in
 [`docs/updates.md`](docs/updates.md).
 

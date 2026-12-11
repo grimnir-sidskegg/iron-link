@@ -312,6 +312,18 @@ jobs:
           --staging dist
           --archive ${{ matrix.archive }}
 
+      # The flat installer the Homebrew cask wraps (tap: homebrew-iron-link),
+      # built from the bundle dir assemble.py just staged. Unsigned, like the
+      # tarball; brew's quarantine stays on the downloaded pkg, not on the
+      # files it installs.
+      - name: Build macOS pkg
+        if: runner.os == 'macOS'
+        run: >
+          packaging/macos/build-pkg.sh
+          dist/iron-link-${{ steps.ver.outputs.version }}-${{ matrix.target }}
+          ${{ steps.ver.outputs.version }}
+          dist
+
       - name: Upload artifact
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
@@ -319,6 +331,7 @@ jobs:
           path: |
             dist/iron-link-*.tar.gz
             dist/iron-link-*.zip
+            dist/iron-link-*.pkg
             dist/iron-link-*.sha256
           if-no-files-found: error
           retention-days: 30
@@ -354,6 +367,7 @@ jobs:
           files: |
             dist/iron-link-*.tar.gz
             dist/iron-link-*.zip
+            dist/iron-link-*.pkg
             dist/iron-link-*.sha256
             dist/iron-link-*-setup.exe
             dist/update.json.draft
